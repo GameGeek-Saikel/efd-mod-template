@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 跨平台构建后校验工具；不引用 Unity，也不属于模组运行时。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AssemblyName>EfdModTemplate.VerifyLocalization</AssemblyName>
+    <RootNamespace>EfdModTemplate.VerifyLocalization</RootNamespace>
+  </PropertyGroup>
+
+</Project>

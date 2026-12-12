@@ -1,0 +1,14 @@
+# 构建产物
+bin/
+obj/
+
+# 本机路径覆盖
+local.props
+
+# IDE 本地状态
+.idea/
+.vs/
+*.user
+*.suo
+*.sln.iml
+_ReSharper*/

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "cliffformat.cli": {
+      "version": "1.2.0",
+      "commands": [
+        "cliff-format"
+      ],
+      "rollForward": false
+    }
+  }
+}

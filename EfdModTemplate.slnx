@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="EfdModTemplate.csproj" />
+  <Project Path="eng/VerifyLocalization/VerifyLocalization.csproj" />
+</Solution>

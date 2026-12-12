@@ -1,0 +1,22 @@
+CLIFF 1.1
+namespace: efd-mod-template
+clan: notices
+source-language: zh-CN
+target-language: en-US
+title: "模组提示"
+info: "模组自身的信息、警告与提示；模组内容的字符串放到各自的 clan。"
+standard: "沿用游戏内的 UI 术语；标签保持简短直接。"
+
+[dependencies]
+context: "启动时关于模组依赖的提示。"
+type: sentence
+
+<missing-dependency>
+source: "缺少必选依赖：\n{0}\n请在创意工坊订阅并启用后重启游戏。"
+target: "Missing required dependency:\n{0}\nSubscribe to and enable it on the Steam Workshop, then restart the game."
+type: sentence
+emotion: [serious, urgent]
+status: translated
+context: "必选依赖缺失时显示；{0} 是换行分隔的依赖显示名列表。"
+max-width: 120
+reference: ["src/i18n/Notices.cs"]

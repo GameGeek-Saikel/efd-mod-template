@@ -1,0 +1,211 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+      游戏安装路径的解析顺序：命令行 -p:DuckovPath → 项目根目录的 local.props（本地覆盖，不纳入版本控制）
+      → 环境变量 DUCKOV_PATH → 平台默认的 Steam 安装位置。找不到托管程序集时 VerifyGameInstall 直接报错。
+  -->
+  <Import Project="$(MSBuildProjectDirectory)/local.props" Condition="Exists('$(MSBuildProjectDirectory)/local.props')"/>
+
+  <!-- 目标框架与游戏安装位置。程序集目录和 Mods 目录按平台计算。 -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- 让 .editorconfig 里的 IDE 规则在构建期生效，例如 IDE0011 强制控制流带大括号。 -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <DuckovPath Condition="'$(DuckovPath)' == '' And '$(DUCKOV_PATH)' != ''">$(DUCKOV_PATH)</DuckovPath>
+    <DuckovPath Condition="'$(DuckovPath)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">C:\Program Files (x86)\Steam\steamapps\common\Escape from Duckov</DuckovPath>
+    <DuckovPath Condition="'$(DuckovPath)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">$(HOME)/Library/Application Support/Steam/steamapps/common/Escape from Duckov</DuckovPath>
+    <DuckovPath Condition="'$(DuckovPath)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">$(HOME)/.steam/steam/steamapps/common/Escape from Duckov</DuckovPath>
+
+    <ManagedDir Condition="$([MSBuild]::IsOSPlatform('OSX'))">$([System.IO.Path]::Combine('$(DuckovPath)','Duckov.app','Contents','Resources','Data','Managed'))</ManagedDir>
+    <ManagedDir Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$([System.IO.Path]::Combine('$(DuckovPath)','Duckov_Data','Managed'))</ManagedDir>
+    <ModsRoot Condition="$([MSBuild]::IsOSPlatform('OSX'))">$([System.IO.Path]::Combine('$(DuckovPath)','Duckov.app','Contents','Mods'))</ModsRoot>
+    <ModsRoot Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$([System.IO.Path]::Combine('$(DuckovPath)','Duckov_Data','Mods'))</ModsRoot>
+  </PropertyGroup>
+
+  <!--
+      Mod ID：程序集名、默认命名空间、部署目录与 info.ini 的 name 都从它派生。
+      游戏按 &lt;name&gt;.ModBehaviour 查找入口类型，因此 src/ModBehaviour.cs 的 C# namespace 必须与它一致；
+      RootNamespace 只影响生成代码和 IDE 默认值，改不了源码里写死的 namespace，由 VerifyModId 目标拦截。
+  -->
+  <PropertyGroup>
+    <ModId>EfdModTemplate</ModId>
+    <AssemblyName>$(ModId)</AssemblyName>
+    <RootNamespace>$(ModId)</RootNamespace>
+    <ModDir>$([System.IO.Path]::Combine('$(ModsRoot)','$(ModId)'))</ModDir>
+    <!-- CliffFormat 构建期工具链版本，与 dotnet-tools.json 保持一致。 -->
+    <CliffVersion Condition="'$(CliffVersion)' == ''">1.2.0</CliffVersion>
+  </PropertyGroup>
+
+  <!-- info.ini 的内容与路径。每个配置各生成一份。 -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <ModDisplayName Condition="'$(ModDisplayName)' == ''">模组模板</ModDisplayName>
+    <ModDescription>调试用模组骨架。</ModDescription>
+    <ModTags>Utility</ModTags>
+    <InfoIniPath>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)','obj','$(Configuration)','info.ini'))</InfoIniPath>
+    <PreviewImage>$(MSBuildProjectDirectory)/assets/preview.png</PreviewImage>
+  </PropertyGroup>
+
+  <!-- 每次构建都重写 info.ini，保证内容与项目属性一致。 -->
+  <Target Name="GenerateModInfo" BeforeTargets="Build">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(InfoIniPath)'))"/>
+    <WriteLinesToFile
+      File="$(InfoIniPath)"
+      Overwrite="true"
+      Lines="name=$(ModId);displayName=$(ModDisplayName);description=$(ModDescription);version=$(Version);tags=$(ModTags)"
+    />
+  </Target>
+
+  <!--
+      游戏用 Assembly.LoadFrom(...).GetType(name + ".ModBehaviour") 定位入口，
+      所以入口类的完全限定名必须等于 "<ModId>.ModBehaviour"。namespace 是源码字面量，
+      改 ModId 不会自动跟随，这里在编译前拦一次。
+  -->
+  <Target Name="VerifyModId" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_ModBehaviourSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/src/ModBehaviour.cs'))</_ModBehaviourSource>
+    </PropertyGroup>
+    <Error
+      Condition="!$(_ModBehaviourSource.Contains('namespace $(ModId)'))"
+      Text="src/ModBehaviour.cs 的 namespace 必须等于 ModId '$(ModId)'：游戏按 '$(ModId).ModBehaviour' 定位入口类型，不一致时编译能过但游戏报“无法加载模组”。" />
+  </Target>
+
+  <!-- 游戏是 64 位 Unity 进程，托管程序集统一按 x64 编译。 -->
+  <PropertyGroup>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <!-- 游戏没装好时给出可执行的提示，而不是一串 CS0246。 -->
+  <Target Name="VerifyGameInstall" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(ManagedDir)/TeamSoda.Duckov.Core.dll')">
+    <Error
+      Text="找不到游戏托管程序集：$(ManagedDir)（DuckovPath = '$(DuckovPath)'）。请按以下任一方式指定游戏安装根目录，然后重新构建：-p:DuckovPath=&quot;&lt;路径&gt;&quot;、环境变量 DUCKOV_PATH，或项目根目录的 local.props。" />
+  </Target>
+
+  <!-- 引用游戏的托管程序集。这些程序集不复制到输出目录。 -->
+  <ItemGroup>
+    <Reference Include="$(ManagedDir)/TeamSoda.*">
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="$(ManagedDir)/ItemStatsSystem.dll">
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="$(ManagedDir)/SodaLocalization.dll">
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="$(ManagedDir)/Unity*">
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- 构建后把模组文件复制到游戏的 Mods 目录，便于本地测试。 -->
+  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(DeployMod)' != 'false'">
+    <ItemGroup>
+      <_ModFile Include="$(TargetPath);$(InfoIniPath)"/>
+      <_ModFile Include="$(PreviewImage)" Condition="Exists('$(PreviewImage)')"/>
+      <_ModFile Include="$(TargetDir)$(TargetName).pdb" Condition="'$(Configuration)' == 'Debug'"/>
+      <_ModSatellite Include="$(TargetDir)**/$(TargetName).resources.dll"/>
+      <!-- 语言集可能变化（例如切换源语言），残留的卫星程序集会遮蔽中性资源，先清掉。 -->
+      <_StaleSatellite Include="$(ModDir)/*/$(TargetName).resources.dll"/>
+    </ItemGroup>
+    <Delete Files="@(_StaleSatellite)"/>
+    <Copy SourceFiles="@(_ModFile)" DestinationFolder="$(ModDir)" SkipUnchangedFiles="true"/>
+    <Copy SourceFiles="@(_ModSatellite)" DestinationFolder="$(ModDir)/%(RecursiveDir)" SkipUnchangedFiles="true"/>
+    <!-- Harmony 由 HarmonyLib 模组提供。删除旧版本部署时遗留的文件。 -->
+    <Delete Files="$(ModDir)/0Harmony.dll;$(ModDir)/LICENSE-Harmony.txt"/>
+    <!-- 非 Debug 配置不保留符号文件。 -->
+    <Delete Files="$(ModDir)/$(TargetName).pdb" Condition="'$(Configuration)' != 'Debug'"/>
+    <Message Importance="High" Text="Deployed $(ModId) -> $(ModDir)"/>
+  </Target>
+
+  <!--
+      本地化：zh-CN 作为中性资源编译进主程序集，其他语言生成 <culture>/<AssemblyName>.resources.dll 卫星程序集。
+      RESX 与强类型访问器在构建期生成到 obj，不写入源码树。
+  -->
+  <PropertyGroup>
+    <NeutralLanguage>zh-CN</NeutralLanguage>
+    <!-- 求值阶段尚未定义 IntermediateOutputPath，因此使用 BaseIntermediateOutputPath。 -->
+    <CliffResxOutputPath>$([System.IO.Path]::Combine('$(BaseIntermediateOutputPath)','$(Configuration)','CliffResources'))</CliffResxOutputPath>
+    <CliffResxLogicalNamePrefix>$(RootNamespace).Resources</CliffResxLogicalNamePrefix>
+    <CliffResxIncludeComments>false</CliffResxIncludeComments>
+    <CliffResxRemoveStale>true</CliffResxRemoveStale>
+
+    <!-- 生成 RESX 强类型访问器，避免在代码中手写资源键。 -->
+    <CliffI18nAccessorStyle>resources</CliffI18nAccessorStyle>
+    <CliffI18nNamespace>$(RootNamespace).Localization</CliffI18nNamespace>
+    <CliffI18nClassName>CliffResources</CliffI18nClassName>
+    <CliffI18nResourceBaseName>$(RootNamespace).Resources.{clan}</CliffI18nResourceBaseName>
+    <CliffI18nAccessibility>internal</CliffI18nAccessibility>
+    <CliffI18nDefaultTranslationPath>loc/**/*.cliff</CliffI18nDefaultTranslationPath>
+  </PropertyGroup>
+
+  <!-- 每个 clan 生成一个 RESX。基名取文件名，与 clan 同名。 -->
+  <ItemGroup>
+    <CliffResource Include="loc/**/*.cliff">
+      <BaseName>%(Filename)</BaseName>
+    </CliffResource>
+  </ItemGroup>
+
+  <!-- 编译期与构建期依赖。这些包不进入模组运行时。 -->
+  <ItemGroup>
+    <!-- Lib.Harmony 不提供 netstandard2.1 资产，因此显式引用 net472 程序集。 -->
+    <PackageReference Include="Lib.Harmony" Version="2.4.1" GeneratePathProperty="true" ExcludeAssets="all"/>
+    <Reference Include="0Harmony">
+      <HintPath>$(PkgLib_Harmony)/lib/net472/0Harmony.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+
+    <PackageReference Include="CliffFormat.Authoring" Version="$(CliffVersion)" PrivateAssets="all" IncludeAssets="compile"/>
+    <PackageReference Include="CliffFormat.MSBuild" Version="$(CliffVersion)" PrivateAssets="all" IncludeAssets="build"/>
+    <PackageReference Include="CliffFormat.I18n.Generators" Version="$(CliffVersion)" PrivateAssets="all" IncludeAssets="build;analyzers"/>
+  </ItemGroup>
+
+  <!-- CLIFF 声明文件与校验工具不参与编译，仅作为 None 项在 IDE 中显示。 -->
+  <ItemGroup>
+    <Compile Remove="src/i18n/**/*.cs;eng/**/*.cs"/>
+    <None Include="src/i18n/**/*.cs;eng/VerifyLocalization/*.cs"/>
+  </ItemGroup>
+
+  <!--
+      生成 RESX 前同步 CLIFF 声明，并将 loc/ 下的 .cliff 文件展开为 CliffResource 项。
+      首次构建生成的新 clan 文件也因此进入 RESX。SkipCliffSync 只跳过工具调用。
+  -->
+  <Target Name="SyncCliff" BeforeTargets="CliffFormatGenerateResx" Condition="'$(DesignTimeBuild)' != 'true'">
+    <!--
+        同步的目标语言。新增语言时在这里加标签，构建会为每个 clan 创建 loc/<tag>/<clan>.cliff；
+        同时把标签加入 ModLocalization.Cultures，运行时才会映射到该语言。
+        源语言（NeutralLanguage）不在此列，它的文档是 loc/<源语言>/<clan>.cliff。
+        放在目标内而不是项目求值阶段：设计时构建不执行目标，IDE 不会把它们显示成不存在的文件。
+    -->
+    <ItemGroup>
+      <_CliffTargetLanguage Remove="@(_CliffTargetLanguage)"/>
+      <_CliffTargetLanguage Include="en-US;zh-TW;ja-JP;ko-KR;ru-RU;de-DE;fr-FR;es-ES;pt-BR"/>
+    </ItemGroup>
+    <Exec Command="dotnet tool restore" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(SkipCliffSync)' != 'true'"/>
+    <Exec
+      Command="dotnet tool run cliff-format sync &quot;src/i18n&quot; --root &quot;loc&quot; @(_CliffTargetLanguage->'--target-language %(Identity)', ' ')"
+      WorkingDirectory="$(MSBuildProjectDirectory)"
+      Condition="'$(SkipCliffSync)' != 'true'"/>
+    <ItemGroup>
+      <_CliffLoc Remove="@(_CliffLoc)"/>
+      <_CliffLoc Include="$(MSBuildProjectDirectory)/loc/**/*.cliff"/>
+      <CliffResource Remove="@(CliffResource)"/>
+      <CliffResource Include="@(_CliffLoc)" BaseName="%(_CliffLoc.Filename)"/>
+    </ItemGroup>
+  </Target>
+
+  <!-- 在构建后加载程序集，校验各语言的 RESX 与卫星程序集。 -->
+  <PropertyGroup>
+    <!-- Release 默认校验；Debug 迭代保持快，需要时用 -p:VerifyLocalization=true 打开。 -->
+    <VerifyLocalization Condition="'$(VerifyLocalization)' == '' And '$(Configuration)' == 'Release'">true</VerifyLocalization>
+  </PropertyGroup>
+
+  <Target Name="VerifyLocalization" AfterTargets="Build" Condition="'$(VerifyLocalization)' == 'true'">
+    <Exec Command="dotnet run --project &quot;$(MSBuildProjectDirectory)/eng/VerifyLocalization/VerifyLocalization.csproj&quot; -c Release -- --assembly &quot;$(TargetPath)&quot; --localization &quot;$(MSBuildProjectDirectory)/loc&quot; --resource-prefix &quot;$(CliffResxLogicalNamePrefix)&quot; --source-culture &quot;$(NeutralLanguage)&quot;"/>
+  </Target>
+
+</Project>

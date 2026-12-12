@@ -1,0 +1,5 @@
+# 无视 core.autocrlf，仓库与工作区统一使用 LF
+* text=auto eol=lf
+
+# 二进制，不做行尾转换
+*.png binary
