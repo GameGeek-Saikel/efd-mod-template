@@ -17,7 +17,7 @@ A Unity mod skeleton for Escape from Duckov. The game loads a mod by matching a 
 - **Single source of identity**: `ModId` determines the assembly name, deployment folder name, and `name` in `info.ini`. If the entry namespace doesn't match `ModId`, `VerifyModId` fails the build before compilation.
 - **Dependency resolution and prompt**: Handles required and optional dependencies. When a required dependency isn't ready, the template deactivates itself and opens a full-screen prompt modeled on the native Mods page, where players can enable installed dependencies or open the page for a missing one. See [Dependencies and the dependency prompt](docs/en-US/dependencies.md).
 - **Harmony patch host**: Applies patches only when `0Harmony` is loaded, and removes this mod's patches when the mod is deactivated.
-- **CLIFF localization**: Uses `zh-CN` as the source language with 9 translations. `loc/**/*.cliff` is embedded into the main assembly at build time and parsed at runtime by CliffFormat.I18n, with no RESX files or satellite assemblies. See [CLIFF localization](docs/en-US/localization.md).
+- **CLIFF localization**: Uses `zh-CN` as the source language with 9 translations. `loc/**/*.cliff` is a build-time exchange format only; the build converts it to RESX and satellite assemblies, and the runtime reads text through generated strongly typed resource accessors. The mod doesn't carry CliffFormat assemblies. See [CLIFF localization](docs/en-US/localization.md).
 - **Build, deploy, and verify**: Syncs CLIFF documents, generates `info.ini`, and deploys to the game's `Mods` folder. Release builds verify localization by default. See [Build, deploy, and verify](docs/en-US/build.md).
 
 ## Requirements
@@ -53,7 +53,7 @@ A Unity mod skeleton for Escape from Duckov. The game loads a mod by matching a 
    dotnet build -c Debug
    ```
 
-   The build syncs the CLIFF documents under `loc/`, then copies the mod assembly, the three `CliffFormat` assemblies, `info.ini`, and `preview.png` to the game's `Mods/EfdModTemplate` folder. The first build also restores NuGet packages and the `cliff-format` tool.
+   The build syncs the CLIFF documents under `loc/` and generates RESX files and satellite assemblies, then copies the mod assembly, the `resources.dll` satellite assemblies for all 9 languages, `info.ini`, and `preview.png` to the game's `Mods/EfdModTemplate` folder. CliffFormat is used only at build time and is never copied into the mod folder. The first build also restores NuGet packages and the `cliff-format` tool.
 
 3. **Enable the mod in game.** Start the game, open the mod menu from the main menu, and enable `EfdModTemplate` and `HarmonyLib`. Load messages with the `[EfdModTemplate]` prefix in the log confirm that initialization completed. If HarmonyLib isn't installed or enabled, enabling this mod shows the dependency prompt first.
 
@@ -73,7 +73,7 @@ Next, follow [Derive a new mod](docs/en-US/deriving-a-mod.md) to rename the temp
 |---|---|
 | [Architecture overview](docs/en-US/architecture.md) | Module boundaries, runtime flow, game loading contract, and extension points |
 | [Dependencies and the dependency prompt](docs/en-US/dependencies.md) | Dependency declarations, status resolution, Steam metadata, and card actions |
-| [CLIFF localization](docs/en-US/localization.md) | Source declarations, clan registration, adding languages, and runtime loading |
+| [CLIFF localization](docs/en-US/localization.md) | Source declarations, clan registration, adding languages, RESX, and runtime loading |
 | [Build, deploy, and verify](docs/en-US/build.md) | Path resolution, MSBuild targets, output files, the verifier, and troubleshooting |
 | [Derive a new mod](docs/en-US/deriving-a-mod.md) | Rename checklist, verification steps, and notes |
 
@@ -86,10 +86,10 @@ Chinese documentation is in [docs/zh-CN/index.md](docs/zh-CN/index.md).
 | `EfdModTemplate.csproj` | MSBuild configuration for build, deployment, and verification |
 | `src/ModBehaviour.cs` | Entry point that coordinates localization setup, dependency resolution, the dependency prompt, and patches |
 | `src/Dependencies/` | Dependency definitions, resolution, status, Steam metadata, and the dependency prompt |
-| `src/Localization/` | CLIFF clans, runtime catalog loading, and game language mapping |
+| `src/Localization/` | CLIFF declarations, RESX accessors, satellite assembly loading, and game language mapping |
 | `src/Patching/` | Harmony patch host |
 | `src/ModDependency.cs`, `src/ModLocalization.cs` | Registration entry points for dependencies and clans |
-| `loc/<culture>/<clan>.cliff` | Localization documents for each language, embedded into the assembly at build time |
+| `loc/<culture>/<clan>.cliff` | CLIFF source documents for each language; the build converts them to RESX and satellite assemblies |
 | `eng/VerifyLocalization/` | Post-build localization verifier |
 | `assets/` | Mod assets such as the preview image, copied into the `Mods` folder at build time |
 | `docs/` | Architecture documentation and banner assets |

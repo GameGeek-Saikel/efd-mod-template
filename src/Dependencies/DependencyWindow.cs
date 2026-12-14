@@ -402,7 +402,7 @@ internal sealed class DependencyWindow : MonoBehaviour
     private void BuildPanel(
         Transform parent,
         string panelName,
-        List<DependencyState> states,
+        IReadOnlyList<DependencyState> states,
         string title,
         string hint,
         Color accentColor,
@@ -691,7 +691,8 @@ internal sealed class DependencyWindow : MonoBehaviour
         }
 
         Assembly assembly = AppDomain.CurrentDomain.GetAssemblies()
-            .FirstOrDefault(candidate => candidate.GetName().Name == state.Definition.AssemblyName);
+            .FirstOrDefault(candidate =>
+                string.Equals(candidate.GetName().Name, state.Definition.AssemblyName, StringComparison.Ordinal));
         if (assembly == null)
         {
             Debug.LogWarning($"[EfdModTemplate] 已启用 {state.DisplayName}，但未找到程序集 {state.Definition.AssemblyName}。");
@@ -829,7 +830,7 @@ internal sealed class DependencyWindow : MonoBehaviour
         Debug.LogWarning("[EfdModTemplate] 场景中没有 EventSystem，已创建临时 EventSystem。");
     }
 
-    private Image CreateImage(string objectName, Transform parent, Color color, Sprite sprite = null)
+    private static Image CreateImage(string objectName, Transform parent, Color color, Sprite sprite = null)
     {
         var imageObject = new GameObject(objectName, typeof(RectTransform), typeof(Image));
         var rect = (RectTransform)imageObject.transform;
@@ -1114,7 +1115,7 @@ internal sealed class DependencyWindow : MonoBehaviour
 
         foreach (ModInfo candidate in ModManager.modInfos)
         {
-            if (candidate.name == state.Definition.AssemblyName)
+            if (string.Equals(candidate.name, state.Definition.AssemblyName, StringComparison.Ordinal))
             {
                 info = candidate;
                 return true;
@@ -1125,7 +1126,7 @@ internal sealed class DependencyWindow : MonoBehaviour
         return false;
     }
 
-    private void OnModsScanned(List<ModInfo> modInfos)
+    private void OnModsScanned(List<ModInfo> _)
     {
         foreach (DependencyState state in _states)
         {

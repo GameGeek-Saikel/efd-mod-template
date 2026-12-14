@@ -13,7 +13,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="CliffFormat.I18n" Version="1.2.0" />
+    <!-- 只用于构建期校验 CLIFF 文档与翻译集；不部署到模组。 -->
+    <PackageReference Include="CliffFormat" Version="1.2.0" />
   </ItemGroup>
 
 </Project>

@@ -17,7 +17,7 @@
 - **单一标识来源**：`ModId` 同时决定程序集名、部署目录名与 `info.ini` 的 `name`。入口命名空间与 `ModId` 不一致时，`VerifyModId` 在编译前报错。
 - **依赖解析与依赖提示界面**：处理必选与可选依赖。必选依赖未就绪时，模板停用自身，并显示沿用原版 Mods 页面样式的全屏提示，玩家可在其中启用已安装的依赖或打开缺失依赖的页面。详见[依赖系统与依赖提示界面](docs/zh-CN/dependencies.md)。
 - **Harmony 补丁宿主**：只在 `0Harmony` 已加载时应用 patch，并在模组停用时撤销本模组的 patch。
-- **CLIFF 本地化**：`zh-CN` 为源语言，附 9 种译文。`loc/**/*.cliff` 在构建时内嵌进主程序集，由 CliffFormat.I18n 在运行期解析，不生成 RESX 或卫星程序集。详见 [CLIFF 本地化](docs/zh-CN/localization.md)。
+- **CLIFF 本地化**：`zh-CN` 为源语言，附 9 种译文。`loc/**/*.cliff` 只是构建期交换格式，构建时转为 RESX 与卫星程序集；运行期通过生成的强类型资源访问器读取文本，模组中不携带 CliffFormat 程序集。详见 [CLIFF 本地化](docs/zh-CN/localization.md)。
 - **构建、部署与校验**：构建时同步 CLIFF 文档、生成 `info.ini` 并部署到游戏 `Mods` 目录；Release 构建默认运行本地化校验。详见[构建、部署与校验](docs/zh-CN/build.md)。
 
 ## 环境要求
@@ -53,7 +53,7 @@
    dotnet build -c Debug
    ```
 
-   构建会先同步 `loc/` 下的 CLIFF 文档，再把模组程序集、三个 `CliffFormat` 程序集、`info.ini` 和 `preview.png` 复制到游戏的 `Mods/EfdModTemplate` 目录。首次构建还会还原 NuGet 包与 `cliff-format` 工具。
+   构建会先同步 `loc/` 下的 CLIFF 文档并生成 RESX 与卫星程序集，再把模组程序集、9 个语言的 `resources.dll` 卫星程序集、`info.ini` 和 `preview.png` 复制到游戏的 `Mods/EfdModTemplate` 目录。CliffFormat 只在构建期使用，不会复制进模组目录。首次构建还会还原 NuGet 包与 `cliff-format` 工具。
 
 3. **在游戏中启用模组。** 启动游戏，在主菜单打开模组菜单，启用 `EfdModTemplate` 与 `HarmonyLib`。日志中出现带 `[EfdModTemplate]` 前缀的加载信息即表示完成初始化。未安装或未启用 `HarmonyLib` 时，启用本模组后会先看到依赖提示界面。
 
@@ -73,7 +73,7 @@
 |---|---|
 | [架构总览](docs/zh-CN/architecture.md) | 模块边界、运行时流程、游戏加载契约与扩展点 |
 | [依赖系统与依赖提示界面](docs/zh-CN/dependencies.md) | 依赖声明、状态判定、Steam 元数据与卡片交互 |
-| [CLIFF 本地化](docs/zh-CN/localization.md) | 源文声明、clan 注册、语言扩展与运行期加载 |
+| [CLIFF 本地化](docs/zh-CN/localization.md) | 源文声明、clan 注册、语言扩展、RESX 与运行期加载 |
 | [构建、部署与校验](docs/zh-CN/build.md) | 路径解析、MSBuild 目标、输出文件、校验工具与排障 |
 | [派生新模组](docs/zh-CN/deriving-a-mod.md) | 改名清单、检查步骤与注意事项 |
 
@@ -86,10 +86,10 @@
 | `EfdModTemplate.csproj` | 构建、部署与校验的 MSBuild 配置 |
 | `src/ModBehaviour.cs` | 入口，编排本地化初始化、依赖解析、依赖提示与 patch |
 | `src/Dependencies/` | 依赖定义、解析、状态、Steam 元数据与依赖提示界面 |
-| `src/Localization/` | CLIFF clan、运行期目录加载与游戏语言映射 |
+| `src/Localization/` | CLIFF 声明、RESX 访问器、卫星程序集加载与游戏语言映射 |
 | `src/Patching/` | Harmony patch 宿主 |
 | `src/ModDependency.cs`、`src/ModLocalization.cs` | 依赖与 clan 的注册入口 |
-| `loc/<culture>/<clan>.cliff` | 各语言本地化文档，构建时内嵌进程序集 |
+| `loc/<culture>/<clan>.cliff` | 各语言 CLIFF 源文档，构建时转为 RESX 与卫星程序集 |
 | `eng/VerifyLocalization/` | 构建后本地化校验工具 |
 | `assets/` | 预览图等模组资产，构建时复制进 `Mods` 目录 |
 | `docs/` | 架构文档与横幅资源 |

@@ -1,5 +1,3 @@
-using CliffFormat.Authoring;
-
 namespace EfdModTemplate.Localization;
 
 /// <summary>
@@ -7,8 +5,9 @@ namespace EfdModTemplate.Localization;
 /// </summary>
 /// <remarks>
 ///     <c>*Source</c> 常量及相关 CLIFF 特性供 <c>cliff-format sync</c> 写入 <c>loc/**/*.cliff</c>，
-///     运行期访问器通过生成的 <see cref="CliffKeys" /> 常量读取当前语言文本。
-///     本地化目录不可用时，<c>*Source</c> 常量也作为回退源文。删除或重命名条目会在编译期报错。
+///     特性在 <c>CliffAuthoringAttributes.cs</c> 中本地声明，构建后的程序集不引用 CliffFormat.Authoring。
+///     运行期访问器通过生成的 <see cref="CliffResources" /> 属性读取当前语言文本。
+///     本地化资源不可用时，<c>*Source</c> 常量也作为回退源文。删除或重命名条目会在编译期报错。
 /// </remarks>
 [CliffCatalog(
     "efd-mod-template",
@@ -126,90 +125,92 @@ internal sealed class Notices : LocalizationClan
             Context = "创意工坊条目没有可显示的描述时使用。",
             MaxWidth = 60)]
         private const string NoDescriptionSource = "该模组没有提供描述。";
-        // 运行期访问器：使用生成的 CliffKeys 读取当前语言文本，目录不可用时回退到 *Source 源文。
+
+        // 运行期访问器：使用生成的 CliffResources 读取当前语言文本，资源不可用时回退到 *Source 源文。
 
         /// <summary>
         ///     窗口标题。
         /// </summary>
         internal static string WindowTitle =>
-            Instance.Render(CliffKeys.Notices.Dependencies.WindowTitle, WindowTitleSource);
+            Render(CliffResources.Notices.Dependencies.WindowTitle, WindowTitleSource);
 
         /// <summary>
         ///     必选依赖全部启用、等待重启时的摘要。
         /// </summary>
         internal static string ReadySummary =>
-            Instance.Render(CliffKeys.Notices.Dependencies.ReadySummary, ReadySummarySource);
+            Render(CliffResources.Notices.Dependencies.ReadySummary, ReadySummarySource);
 
         /// <summary>
         ///     必选依赖分组标题。
         /// </summary>
         internal static string RequiredSection =>
-            Instance.Render(CliffKeys.Notices.Dependencies.RequiredSection, RequiredSectionSource);
+            Render(CliffResources.Notices.Dependencies.RequiredSection, RequiredSectionSource);
 
         /// <summary>
         ///     必选依赖缺失时的说明。
         /// </summary>
         internal static string RequiredHint =>
-            Instance.Render(CliffKeys.Notices.Dependencies.RequiredHint, RequiredHintSource);
+            Render(CliffResources.Notices.Dependencies.RequiredHint, RequiredHintSource);
 
         /// <summary>
         ///     可选依赖分组标题。
         /// </summary>
         internal static string OptionalSection =>
-            Instance.Render(CliffKeys.Notices.Dependencies.OptionalSection, OptionalSectionSource);
+            Render(CliffResources.Notices.Dependencies.OptionalSection, OptionalSectionSource);
 
         /// <summary>
         ///     可选依赖缺失时的说明。
         /// </summary>
         internal static string OptionalHint =>
-            Instance.Render(CliffKeys.Notices.Dependencies.OptionalHint, OptionalHintSource);
+            Render(CliffResources.Notices.Dependencies.OptionalHint, OptionalHintSource);
 
         /// <summary>
         ///     依赖已加载的状态标签。
         /// </summary>
         internal static string StatusLoaded =>
-            Instance.Render(CliffKeys.Notices.Dependencies.StatusLoaded, StatusLoadedSource);
+            Render(CliffResources.Notices.Dependencies.StatusLoaded, StatusLoadedSource);
 
         /// <summary>
         ///     依赖未安装的状态标签。
         /// </summary>
         internal static string StatusMissing =>
-            Instance.Render(CliffKeys.Notices.Dependencies.StatusMissing, StatusMissingSource);
+            Render(CliffResources.Notices.Dependencies.StatusMissing, StatusMissingSource);
 
         /// <summary>
         ///     依赖已安装但未启用时的状态标签。
         /// </summary>
         internal static string StatusDisabled =>
-            Instance.Render(CliffKeys.Notices.Dependencies.StatusDisabled, StatusDisabledSource);
+            Render(CliffResources.Notices.Dependencies.StatusDisabled, StatusDisabledSource);
 
         /// <summary>
         ///     依赖窗口底部的操作提示。
         /// </summary>
         internal static string Hint =>
-            Instance.Render(CliffKeys.Notices.Dependencies.Hint, HintSource);
+            Render(CliffResources.Notices.Dependencies.Hint, HintSource);
 
         /// <summary>
         ///     关闭按钮的文字。
         /// </summary>
         internal static string Close =>
-            Instance.Render(CliffKeys.Notices.Dependencies.Close, CloseSource);
+            Render(CliffResources.Notices.Dependencies.Close, CloseSource);
 
         /// <summary>
         ///     Steam 未返回描述时的占位文字。
         /// </summary>
         internal static string NoDescription =>
-            Instance.Render(CliffKeys.Notices.Dependencies.NoDescription, NoDescriptionSource);
+            Render(CliffResources.Notices.Dependencies.NoDescription, NoDescriptionSource);
 
         /// <summary>
         ///     窗口摘要，说明缺失数量与停用状态。
         /// </summary>
         /// <param name="missingCount">缺失的必选依赖数量。</param>
+        /// <returns>格式化后的摘要文本。</returns>
         /// <remarks>
         ///     <c>{0}</c> 是缺失的必选依赖数量。
         /// </remarks>
         internal static string Summary(int missingCount)
         {
-            return Instance.Format(CliffKeys.Notices.Dependencies.Summary, SummarySource, missingCount);
+            return Format(CliffResources.Notices.Dependencies.Summary, SummarySource, missingCount);
         }
     }
 }

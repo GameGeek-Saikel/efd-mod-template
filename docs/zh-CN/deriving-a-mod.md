@@ -14,13 +14,12 @@
 | [`src/ModBehaviour.cs`](../../src/ModBehaviour.cs) 的 `namespace` | `namespace EfdModTemplate;` | 必须等于新的 `ModId`。游戏按 `<name>.ModBehaviour` 查找入口类。 |
 | 其余 `namespace` 与 `using` | `EfdModTemplate`、`EfdModTemplate.Dependencies`、`EfdModTemplate.Localization`、`EfdModTemplate.Patching` | 改成以新根命名空间开头的名称，并同步所有 `using`。涉及 `src/ModDependency.cs`、`src/ModLocalization.cs`、`src/Dependencies/`、`src/Localization/` 与 `src/Patching/`。 |
 | [`src/Patching/HarmonyPatchHost.cs`](../../src/Patching/HarmonyPatchHost.cs) 的 `HarmonyId` | `EfdModTemplate.patches` | 改为全局唯一的 Harmony 标识，例如 `MyCoolMod.patches`。它用于应用本模组的 patch，并在停用时只撤销本模组的 patch。 |
-| [`src/Localization/Notices.cs`](../../src/Localization/Notices.cs) 的 `[CliffCatalog]` 命名空间 | `efd-mod-template` | 建议改为新模组唯一的 CLIFF namespace，使用小写连字符风格，例如 `my-cool-mod`。必须与下一行的 `CliffNamespace` 完全相同。 |
-| [`src/Localization/LocalizationRuntime.cs`](../../src/Localization/LocalizationRuntime.cs) 的 `CliffNamespace` | `efd-mod-template` | 必须等于 `[CliffCatalog]` 的第一个参数。运行期用它查找 clan；两处不一致时构建与校验可能通过，但访问器会退回源文。 |
+| [`src/Localization/Notices.cs`](../../src/Localization/Notices.cs) 的 `[CliffCatalog]` 命名空间 | `efd-mod-template` | 建议改为新模组唯一的 CLIFF namespace，使用小写连字符风格，例如 `my-cool-mod`。它用于生成 RESX 资源键，写入 `.cliff` 文件头。 |
 | `[CliffCatalog]` 的 `Title`、`Info`、`Standard` | 模板的“模组提示”等 | 按新模组改写。这些字段会写入 `.cliff` 文件头，供翻译与维护者阅读。 |
 | [`eng/VerifyLocalization/VerifyLocalization.csproj`](../../eng/VerifyLocalization/VerifyLocalization.csproj) 的 `AssemblyName` 与 `RootNamespace` | `EfdModTemplate.VerifyLocalization` | 同步为 `MyCoolMod.VerifyLocalization` 等新名称，避免校验工具仍使用模板标识。 |
 | [`eng/VerifyLocalization/Program.cs`](../../eng/VerifyLocalization/Program.cs) 的命名空间与用法串 | `EfdModTemplate.VerifyLocalization` | 命名空间随上表更新；`PrintUsage` 中的用法串改为新工具名。 |
 
-`ModId` 变化后，`CliffFormat.I18n.Generators` 生成的 `CliffKeys` 会跟随 `RootNamespace` 移到 `MyCoolMod.Localization`。C# 源码中的命名空间是字面量，不会自动跟随项目属性，因此仍需手工修改上表列出的文件。
+`ModId` 变化后，`CliffFormat.I18n.Generators` 生成的 `CliffResources` 会跟随 `RootNamespace` 移到 `MyCoolMod.Localization`，RESX 资源前缀 `$(RootNamespace).Resources` 与卫星程序集名也自动跟随。C# 源码中的命名空间是字面量，不会自动跟随项目属性，因此仍需手工修改上表列出的文件。
 
 ## 改名步骤
 
@@ -58,7 +57,7 @@
 
 - 旧部署目录 `<ModsRoot>/<旧 ModId>` 不会被自动删除。构建只会清理当前 `ModDir` 内的过期文件。确认不再需要旧目录后，手动删除它。
 - 修改 `info.ini` 的 `name` 会重置游戏内该模组的排序与启用状态，因为游戏以 `name` 为键保存这两项信息。
-- `VerifyModId` 只检查 `src/ModBehaviour.cs` 中是否出现 `namespace <ModId>`，不能发现其他文件漏改的命名空间。其余命名空间遗漏通常由编译器发现；运行期的 CLIFF namespace 不一致则可能静默退回源文，需要按上表人工核对。
+- `VerifyModId` 只检查 `src/ModBehaviour.cs` 中是否出现 `namespace <ModId>`，不能发现其他文件漏改的命名空间。其余命名空间遗漏通常由编译器发现；`[CliffCatalog]` 的 namespace 只影响资源键，与运行期资源查找无关，改名时按上表核对即可。
 - 改名完成后，用编辑器或 ripgrep 搜索旧标识符，确认只剩模板说明中刻意保留的引用：
 
   ```powershell

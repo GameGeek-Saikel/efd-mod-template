@@ -25,7 +25,8 @@ internal static class DependencyResolver
         foreach (ModDependencyDefinition definition in definitions)
         {
             Assembly assembly = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(candidate => candidate.GetName().Name == definition.AssemblyName);
+                .FirstOrDefault(candidate =>
+                    string.Equals(candidate.GetName().Name, definition.AssemblyName, StringComparison.Ordinal));
             var state = new DependencyState(definition, assembly);
             if (TryFindInstalledMod(definition, out ModInfo installed))
             {
@@ -75,7 +76,7 @@ internal static class DependencyResolver
 
         foreach (ModInfo candidate in ModManager.modInfos)
         {
-            if (candidate.name == definition.AssemblyName)
+            if (string.Equals(candidate.name, definition.AssemblyName, StringComparison.Ordinal))
             {
                 info = candidate;
                 return true;

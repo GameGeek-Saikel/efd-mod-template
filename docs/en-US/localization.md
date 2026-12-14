@@ -2,25 +2,24 @@
 
 English · [简体中文](../zh-CN/localization.md) · [Documentation index](./index.md)
 
-The template uses CLIFF as its only localization format. It generates no RESX files and no satellite assemblies. Simplified Chinese is the game's source language, so `zh-CN` is the source language and `en-US`, `zh-TW`, `ja-JP`, `ko-KR`, `ru-RU`, `de-DE`, `fr-FR`, `es-ES`, and `pt-BR` are the nine translations. All `.cliff` files under [`loc/`](../../loc/) are embedded into the main assembly at build time and parsed at runtime by CliffFormat.I18n for the current game language.
+The template uses CLIFF as the build-time localization exchange format, and .NET RESX resources as the final runtime format. Simplified Chinese is the game's source language, so `zh-CN` is the source language and `en-US`, `zh-TW`, `ja-JP`, `ko-KR`, `ru-RU`, `de-DE`, `fr-FR`, `es-ES`, and `pt-BR` are the nine translations. The `.cliff` files under [`loc/`](../../loc/) are build-time inputs only: `zh-CN` becomes the neutral resource embedded in the main assembly, and the other languages compile into satellite assemblies. CliffFormat packages are used only at build time and never enter the mod folder or build output.
 
 ## Data flow
 
-1. **Source declarations**: each clan has a class under [`src/Localization/`](../../src/Localization/) that declares keys, source text, and metadata with `[CliffCatalog]`, `[CliffGroup]`, and `[CliffMessage]`. Accessors in the same class read the runtime text.
-2. **Document sync**: the `SyncCliff` target runs before compilation. It runs `dotnet tool restore` and `cliff-format sync`, which writes the declarations to `loc/<culture>/<clan>.cliff`. It updates the source document and the documents for every target language.
-3. **Assembly embedding**: the build adds `loc/**/*.cliff` as `EmbeddedResource` items with the logical name `<RootNamespace>.Cliff.<culture>.<clan>.cliff`. `CliffFormat.I18n.Generators` also generates the internal class `CliffKeys` from the declarations.
-4. **Runtime loading**: `LocalizationRuntime.Initialize` reads all embedded `.cliff` resources, creates the `CliffI18n` catalog, binds each clan to its scope, and subscribes to the game's language change event.
-5. **Text lookup**: accessors call `Render` or `Format` with the generated `CliffKeys` constant and the `*Source` fallback string, and return text in the current language.
+1. **Source declarations**: each clan has a class under [`src/Localization/`](../../src/Localization/) that declares keys, source text, and metadata with `[CliffCatalog]`, `[CliffGroup]`, and `[CliffMessage]`. Accessors in the same class return runtime text.
+2. **Document sync**: the `SyncCliff` target, which runs before the build, executes `dotnet tool restore` and `cliff-format sync` to write the declarations to `loc/<culture>/<clan>.cliff`. It generates or updates the source document and every target-language document.
+3. **RESX generation**: the `CliffFormatGenerateResx` target from `CliffFormat.MSBuild` converts `CliffResource` items to `obj/<Configuration>/CliffResources/<clan>.resx` and `<clan>.<culture>.resx`, adds them as `EmbeddedResource` items with logical name `<RootNamespace>.Resources.<clan>.resources`, and `CliffFormat.I18n.Generators` generates the internal class `CliffResources`.
+4. **Assembly compilation**: `zh-CN` is embedded into the main assembly as the neutral resource, and the other languages compile into `<culture>/<AssemblyName>.resources.dll` satellite assemblies.
+5. **Runtime loading**: `LocalizationRuntime.Initialize` checks the neutral resource of every registered clan, explicitly loads the satellite assembly for the current game language, sets `CliffResources.Culture`, and subscribes to the game's language change event.
+6. **Text lookup**: accessors call `Render` or `Format` with the generated `CliffResources` property and the `*Source` fallback string, and return text in the current language.
 
-Each entry key has four parts: `<namespace>.<clan>.<group>.<id>`. The template's namespace is `efd-mod-template`.
+A canonical entry ID has four segments, `<namespace>.<clan>.<group>.<id>`, and is also the RESX resource key. The template's namespace is `efd-mod-template`. Metadata such as `type`, `emotion`, and `context` exists only in the CLIFF documents and doesn't enter RESX or the assembly.
 
-## Declare source text
+## Declaring source text
 
-The `notices` clan in [`src/Localization/Notices.cs`](../../src/Localization/Notices.cs) is the reference implementation. This excerpt omits the other entries:
+The `notices` clan in [`src/Localization/Notices.cs`](../../src/Localization/Notices.cs) is the reference implementation. The following code omits the other entries:
 
 ```csharp
-using CliffFormat.Authoring;
-
 namespace EfdModTemplate.Localization;
 
 [CliffCatalog(
@@ -50,61 +49,60 @@ internal sealed class Notices : LocalizationClan
         private const string WindowTitleSource = "前置依赖";
 
         internal static string WindowTitle =>
-            Instance.Render(CliffKeys.Notices.Dependencies.WindowTitle, WindowTitleSource);
+            Render(CliffResources.Notices.Dependencies.WindowTitle, WindowTitleSource);
     }
 }
 ```
 
 Follow these conventions:
 
-- The subclass of [`LocalizationClan`](../../src/Localization/LocalizationClan.cs) and the second argument of `[CliffCatalog]` identify the clan and its file name. The first argument is the CLIFF namespace and must match `LocalizationRuntime.CliffNamespace`.
-- A `LocalizationClan` subclass passes `"<clan>"` to `base` and exposes a singleton for `ModLocalization.Clans`.
+- The subclass name of [`LocalizationClan`](../../src/Localization/LocalizationClan.cs) and the second `[CliffCatalog]` argument determine the clan and file name. The first argument is the CLIFF namespace, used for resource keys and recognized by translation tools.
+- Classes that derive from `LocalizationClan` register the clan name with `base("<clan>")` and provide a singleton referenced by `ModLocalization.Clans`.
 - `cliff-format sync` writes the `[CliffMessage]` values `Id`, `Type`, `Emotions`, `Context`, and `MaxWidth`, along with the `*Source` constants, into the `.cliff` documents. `type`, `emotion`, `context`, and `max-width` are metadata for translators and tools; they don't affect runtime rendering.
-- Accessors read entries through the generated `CliffKeys.<Clan>.<Group>.<Id>` constants. Deleting or renaming an entry causes a compile-time error in its accessor. For entries with formatting arguments, use `Instance.Format(key, *Source, args)` and placeholders such as `{0}` and `{1}`.
-- When the catalog isn't loaded or an entry is missing, accessors return the matching `*Source` constant, so source constants double as runtime fallback text.
+- Accessors read entries through the generated `CliffResources.<Clan>.<Group>.<Id>` properties. Deleting or renaming an entry causes a compile-time error in its accessor. For entries with formatting arguments, use `Format(CliffResources..., *Source, args)` and placeholders such as `{0}` and `{1}`.
+- Accessors return the corresponding `*Source` constant when a resource is missing or empty, so the source constants also serve as runtime fallback text.
 
-`CliffKeys` generation is configured in [`EfdModTemplate.csproj`](../../EfdModTemplate.csproj): accessor style `keys`, class name `CliffKeys`, namespace `$(RootNamespace).Localization`, and accessibility `internal`. If you change `ModId` or `RootNamespace`, the namespace of `CliffKeys` follows automatically; update the references in your source files to match.
+`CliffResources` and RESX generation are configured in [`EfdModTemplate.csproj`](../../EfdModTemplate.csproj): `NeutralLanguage=zh-CN`, `CliffResxOutputPath=obj/<Configuration>/CliffResources`, `CliffResxLogicalNamePrefix=$(RootNamespace).Resources`, `CliffResxRemoveStale=true`, `CliffI18nAccessorStyle=resources`, `CliffI18nClassName=CliffResources`, `CliffI18nResourceBaseName=$(RootNamespace).Resources.{clan}`, `CliffI18nNamespace=$(RootNamespace).Localization`, and `CliffI18nAccessibility=internal`. The declaration attributes (`[CliffCatalog]`, `[CliffGroup]`, and `[CliffMessage]`) are declared locally in [`src/Localization/CliffAuthoringAttributes.cs`](../../src/Localization/CliffAuthoringAttributes.cs) for compilation and `cliff-format sync` scanning only, so the assembly doesn't reference `CliffFormat.Authoring`. `CliffFormat.MSBuild` uses `IncludeAssets=build` and `CliffFormat.I18n.Generators` uses `IncludeAssets=build;analyzers`. Both set `PrivateAssets=all` and aren't copied to the output folder.
 
-## Add a clan
+## Adding a clan
 
-The `notices` clan holds only this mod's own load messages, warnings, and notices. Put mod content such as item names, weapon descriptions, and quest text in separate clans by subject:
+The `notices` clan holds only the mod's own load messages, warnings, and prompts; don't put mod content text in it. Create a separate clan per topic for item names, weapon descriptions, or quest text:
 
-1. Create a class under [`src/Localization/`](../../src/Localization/), for example `Items : LocalizationClan`. Pass `"items"` to `base`, set the second `[CliffCatalog]` argument to `"items"`, and keep the namespace `efd-mod-template` or use the namespace you chose for your mod.
-2. Add `[CliffGroup]`, `[CliffMessage]`, `*Source` constants, and accessors. Keys for accessors use the generated `CliffKeys.Items.<Group>.<Id>`.
-3. Register the class's singleton in the `Clans` array in [`src/ModLocalization.cs`](../../src/ModLocalization.cs); each clan takes one line.
-4. Run a build. `SyncCliff` calls `cliff-format sync`, which creates `loc/<culture>/items.cliff` for every configured language. Source text and metadata in the new files come from the C# declarations; you fill in translations and translation states.
+1. Create a class under [`src/Localization/`](../../src/Localization/), for example `Items : LocalizationClan`. Use `base("items")`, set the second `[CliffCatalog]` argument to `"items"`, and keep namespace `efd-mod-template` or use the namespace you chose for your mod.
+2. Add `[CliffGroup]`, `[CliffMessage]`, `*Source` constants, and accessors. Accessors use the generated `CliffResources.Items.<Group>.<Id>`.
+3. Register the class singleton in the `Clans` array in [`src/ModLocalization.cs`](../../src/ModLocalization.cs), one clan per line.
+4. Run a build. `SyncCliff` calls `cliff-format sync`, which creates `loc/<culture>/items.cliff` for every configured language and generates the matching RESX files and `CliffResources` members. Source text and metadata in the new files come from the C# declarations; you fill in translations and translation states.
 5. Put each translation in `target` and update `status` and `reviewer` according to the CLIFF specification. `cliff-format sync` maintains `source`, metadata, and `reference`; don't edit them by hand.
 
 Each clan maps to one `.cliff` file per language folder, and the file name must equal the `[CliffCatalog]` clan name. Post-build verification fails when a header doesn't match its folder, the translation set has errors, or a language folder is missing a clan document. For details, see [Build, deploy, and verify](./build.md).
 
-## Add a language
+## Adding a language
 
-Language tags use BCP 47 format. Adding a language requires changes to both the build configuration and the runtime mapping:
+Use BCP 47 language tags. Adding a language requires updating both the build configuration and the runtime mapping:
 
-1. Add the tag to `_CliffTargetLanguage` in the `SyncCliff` target in [`EfdModTemplate.csproj`](../../EfdModTemplate.csproj). The current value is `en-US;zh-TW;ja-JP;ko-KR;ru-RU;de-DE;fr-FR;es-ES;pt-BR`.
-2. Add the matching `SystemLanguage` mapping to the `Cultures` dictionary in [`src/Localization/GameLanguage.cs`](../../src/Localization/GameLanguage.cs). Map only languages that the game can report.
-3. Run a build. `cliff-format sync` creates `loc/<tag>/<clan>.cliff` for every clan, and translators then fill in `target`.
+1. Add the tag to `_CliffTargetLanguage` in the `SyncCliff` target of [`EfdModTemplate.csproj`](../../EfdModTemplate.csproj). The current value is `en-US;zh-TW;ja-JP;ko-KR;ru-RU;de-DE;fr-FR;es-ES;pt-BR`.
+2. Add the matching `SystemLanguage` mapping for the new tag in the `Cultures` dictionary of [`src/Localization/GameLanguage.cs`](../../src/Localization/GameLanguage.cs). Only languages the game can report need a mapping.
+3. Run a build. `cliff-format sync` creates `loc/<tag>/<clan>.cliff` for every clan, translators fill in `target`, and `CliffFormat.MSBuild` generates the `<tag>/<AssemblyName>.resources.dll` satellite assembly.
 
-Game languages without a mapping fall back to `GameLanguage.FallbackCulture`, which is `zh-CN`. The source language isn't part of `_CliffTargetLanguage`; its document is always `loc/zh-CN/<clan>.cliff`. The template fixes Simplified Chinese as the source language. To change the source language, update the `SourceLanguage` of every `[CliffCatalog]`, `GameLanguage.FallbackCulture`, the `GameLanguage` mappings, `--source-culture` in the verification command, and the related build settings.
+Game languages without a mapping fall back to `GameLanguage.FallbackCulture`, which is `zh-CN`. The source language isn't part of `_CliffTargetLanguage`; its document is always `loc/zh-CN/<clan>.cliff`. The template fixes Simplified Chinese as the source language. To change the source language, update the `SourceLanguage` of every `[CliffCatalog]`, `NeutralLanguage`, `GameLanguage.FallbackCulture`, the `GameLanguage` mappings, `--source-culture` in the verification command, and the related build settings.
 
 ## Runtime behavior
 
-`ModLocalization.Initialize()` is called once from [`ModBehaviour.OnAfterSetup`](../../src/ModBehaviour.cs) and delegates to `LocalizationRuntime.Initialize(Clans)`. Repeated calls have no effect. Initialize before using any accessor; otherwise accessors can only return their `*Source` fallback text.
+[`ModBehaviour.OnAfterSetup`](../../src/ModBehaviour.cs) calls `ModLocalization.Initialize()` once, which delegates to `LocalizationRuntime.Initialize(Clans)`. Repeated calls have no effect. Initialization must complete before any accessor is used; otherwise accessors can return only the `*Source` fallback text.
 
 `LocalizationRuntime` works as follows:
 
-- `GameLanguage.CurrentCulture()` gets the current language: it reads `LocalizationManager.CurrentLanguage` when the game's localization manager is initialized, and `Application.systemLanguage` otherwise. It then maps the value to a BCP 47 tag.
-- It creates a `CliffI18n` catalog with the current locale, fallback locale `zh-CN`, and `CliffMissingBehavior.Key`.
-- It walks the main assembly's manifest resources and loads every resource whose name ends in `.cliff`. If one resource fails to parse, it logs an error and continues with the others. If it finds no `.cliff` resources at all, it logs an error.
-- It calls `Bind` on every registered clan to get a `CliffScope` from `CliffNamespace` and the clan name. Runtime lookup uses `LocalizationRuntime.CliffNamespace`, not the namespace in the `.cliff` header. If the two values differ, the build and verifier can still pass, but accessors fall back to source text at runtime.
-- It subscribes to `LocalizationManager.OnSetLanguage`. When the event fires, it maps the new language to a BCP 47 tag and calls `SetLocale`; no assembly reload or satellite assembly probing is needed.
-- Exceptions during initialization are caught and logged with `Debug.LogException`, and the rest of the mod's lifecycle continues.
+- It checks that every registered clan has a `<AssemblyName>.Resources.<clan>.resources` neutral resource in the main assembly. A missing resource logs an error, and the rest of the mod lifecycle continues.
+- It gets the current language from `GameLanguage.CurrentCulture()`: it reads `LocalizationManager.CurrentLanguage` when the game's localization manager is initialized and `Application.systemLanguage` otherwise, then maps the value to a BCP 47 tag.
+- It calls `LoadSatellite`, which explicitly loads `<assembly directory>/<culture>/<AssemblyName>.resources.dll`. Unity's Mono runtime doesn't find satellite assemblies in the mod folder by name, so ResourceManager silently falls back to the neutral resource. After the explicit load, lookup by path succeeds.
+- It sets `CliffResources.Culture = CultureInfo.GetCultureInfo(culture)` so generated accessors read text from the current language's resources.
+- It subscribes to `LocalizationManager.OnSetLanguage`. The event maps the new language to a BCP 47 tag and calls `SetCulture` without reloading the assembly.
 
-`LocalizationClan.Render` handles entries without arguments. `Format` handles entries with ICU placeholders: it maps positional arguments to named parameters `"0"`, `"1"`, and so on, then lets CliffFormat render them. When the catalog isn't available, `Format` falls back to `string.Format(CultureInfo.InvariantCulture, fallback, arguments)`.
+`LocalizationClan.Render` handles entries without arguments. `LocalizationClan.Format` handles entries with formatting arguments. Both use the `*Source` fallback text when the resource value is empty; `Format` formats with `string.Format(CultureInfo.InvariantCulture, template, arguments)` and returns the unformatted template when a placeholder is invalid.
 
 ## Post-build verification
 
-Release builds run `eng/VerifyLocalization` by default. The verifier checks that every `.cliff` header matches its path, reports no translation-set errors, compares embedded resources with files on disk for exact matches, confirms that the three CliffFormat runtime libraries sit next to the assembly, and renders every source key in every language while counting translations that differ from the source text. For arguments, exit codes, and troubleshooting, see [Build, deploy, and verify](./build.md).
+Release builds run `eng/VerifyLocalization` by default. The verifier checks that every `.cliff` header matches its path, reports no translation-set errors, and reads the neutral resource and every satellite assembly to compare key sets and text values with the `.cliff` documents, counting translations that differ from the source text. A `CliffFormat*.dll` file in the assembly folder also fails verification. For arguments, exit codes, and troubleshooting, see [Build, deploy, and verify](./build.md).
 
 CLIFF is a line-oriented, context-first localization format. For field semantics, status values, and editing rules, see [cliff-format/cliff](https://github.com/cliff-format/cliff).
 

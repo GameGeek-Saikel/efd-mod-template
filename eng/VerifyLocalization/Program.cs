@@ -1,18 +1,16 @@
+using System.Collections;
 using System.Globalization;
 using System.Reflection;
-using System.Text;
+using System.Resources;
 using CliffFormat;
-using CliffFormat.I18n;
 
 namespace EfdModTemplate.VerifyLocalization;
 
 /// <summary>
-///     加载构建后的模组程序集，校验 CLIFF 翻译集、内嵌资源与运行时回退。
+///     加载构建后的模组程序集与卫星程序集，按 loc 目录校验 RESX 本地化资源。
 /// </summary>
 internal static class Program
 {
-    private static readonly string[] RuntimeLibraries = ["CliffFormat.dll", "CliffFormat.I18n.dll", "CliffFormat.Authoring.dll"];
-
     private static int Main(string[] args)
     {
         var options = Options.Parse(args);
@@ -76,31 +74,26 @@ internal static class Program
         }
 
         string assemblyDirectory = Path.GetDirectoryName(assemblyPath) ?? ".";
-        foreach (string library in RuntimeLibraries)
+        foreach (string path in Directory.EnumerateFiles(assemblyDirectory, "CliffFormat*.dll"))
         {
-            if (!File.Exists(Path.Combine(assemblyDirectory, library)))
-            {
-                Console.Error.WriteLine($"Missing runtime library next to assembly: {library}");
-                failed = true;
-            }
+            Console.Error.WriteLine($"CliffFormat runtime library must not be deployed: {Path.GetFileName(path)}");
+            failed = true;
         }
 
-        var embedded = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string name in assembly.GetManifestResourceNames())
-        {
-            if (!name.EndsWith(".cliff", StringComparison.Ordinal))
-            {
-                continue;
-            }
+        string assemblyName = assembly.GetName().Name ?? Path.GetFileNameWithoutExtension(assemblyPath);
+        string resourcePrefix = string.IsNullOrWhiteSpace(options.ResourcePrefix)
+            ? assemblyName + ".Resources"
+            : options.ResourcePrefix;
 
-            using Stream stream = assembly.GetManifestResourceStream(name) ??
-                                  throw new InvalidOperationException($"Missing stream for {name}.");
-            using var reader = new StreamReader(stream, Encoding.UTF8, true);
-            embedded[name] = reader.ReadToEnd();
-        }
-
-        CheckEmbeddedResources(localizationRoot, files, embedded, ref failed);
-        CheckCultures(localizationRoot, files, embedded, options.SourceCulture, ref failed);
+        CheckResources(
+            localizationRoot,
+            documents,
+            assembly,
+            assemblyDirectory,
+            assemblyName,
+            resourcePrefix,
+            options.SourceCulture,
+            ref failed);
 
         if (failed)
         {
@@ -159,51 +152,13 @@ internal static class Program
         }
     }
 
-    private static void CheckEmbeddedResources(
+    private static void CheckResources(
         string localizationRoot,
-        IReadOnlyList<string> files,
-        IReadOnlyDictionary<string, string> embedded,
-        ref bool failed)
-    {
-        var matched = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string file in files)
-        {
-            string relative = Path.GetRelativePath(localizationRoot, file).Replace('\\', '/').Replace('/', '.');
-            string suffix = "." + relative;
-            string? resourceName = embedded.Keys
-                .Where(name => name.EndsWith(suffix, StringComparison.Ordinal))
-                .OrderBy(name => name, StringComparer.Ordinal)
-                .FirstOrDefault();
-            if (resourceName is null)
-            {
-                Console.Error.WriteLine($"Missing embedded CLIFF resource for {relative}.");
-                failed = true;
-                continue;
-            }
-
-            matched.Add(resourceName);
-            string fileText = File.ReadAllText(file);
-            if (!string.Equals(fileText, embedded[resourceName], StringComparison.Ordinal))
-            {
-                Console.Error.WriteLine($"Embedded CLIFF resource is stale for {relative}.");
-                failed = true;
-            }
-        }
-
-        foreach (string resourceName in embedded.Keys.OrderBy(name => name, StringComparer.Ordinal))
-        {
-            if (!matched.Contains(resourceName))
-            {
-                Console.Error.WriteLine($"Unexpected embedded CLIFF resource: {resourceName}");
-                failed = true;
-            }
-        }
-    }
-
-    private static void CheckCultures(
-        string localizationRoot,
-        IReadOnlyList<string> files,
-        IReadOnlyDictionary<string, string> embedded,
+        IReadOnlyList<CliffDocument> documents,
+        Assembly assembly,
+        string assemblyDirectory,
+        string assemblyName,
+        string resourcePrefix,
         string sourceCulture,
         ref bool failed)
     {
@@ -214,26 +169,11 @@ internal static class Program
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
-        var sourceDocuments = new List<CliffDocument>();
-        foreach (string file in files)
-        {
-            string? culture = Path.GetFileName(Path.GetDirectoryName(file));
-            if (!string.Equals(culture, sourceCulture, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            try
-            {
-                sourceDocuments.Add(Cliff.Load(file));
-            }
-            catch (Exception exception) when (exception is CliffFormatException or IOException)
-            {
-                Console.Error.WriteLine($"{Path.GetRelativePath(localizationRoot, file)}: {exception.Message}");
-                failed = true;
-            }
-        }
-
+        var sourceDocuments = documents
+            .Where(document => string.Equals(document.Header.TargetLanguage, sourceCulture,
+                StringComparison.OrdinalIgnoreCase))
+            .OrderBy(document => document.Header.Clan, StringComparer.Ordinal)
+            .ToList();
         if (sourceDocuments.Count == 0)
         {
             Console.Error.WriteLine($"No source CLIFF documents found for {sourceCulture}.");
@@ -241,85 +181,132 @@ internal static class Program
             return;
         }
 
-        var catalog = CliffI18n.Create(new CliffI18nOptions
+        CliffTranslationSet translationSet = CliffTranslationSet.Create(documents);
+        foreach (CliffDiagnostic diagnostic in translationSet.Diagnostics)
         {
-            Locale = sourceCulture, FallbackLocale = sourceCulture, Missing = CliffMissingBehavior.Throw
-        });
-        foreach (string text in embedded.Values)
-        {
-            try
+            if (diagnostic.Severity == CliffSeverity.Error)
             {
-                catalog.Add(text);
-            }
-            catch (Exception exception) when (exception is CliffFormatException or CliffI18nException)
-            {
-                Console.Error.WriteLine($"Cannot parse embedded CLIFF resource: {exception.Message}");
+                Console.Error.WriteLine($"translation set {diagnostic.Code}: {diagnostic.Message}");
                 failed = true;
             }
         }
 
-        foreach (CliffDocument source in sourceDocuments.OrderBy(document => document.Header.Clan,
-                     StringComparer.Ordinal))
+        foreach (CliffDocument source in sourceDocuments)
         {
             string clanName = source.Header.Clan;
+            var units = translationSet.Units
+                .Where(unit => string.Equals(unit.Clan, clanName, StringComparison.Ordinal))
+                .ToDictionary(unit => unit.CanonicalId, StringComparer.Ordinal);
+            var manager = new ResourceManager($"{resourcePrefix}.{clanName}", assembly);
             Console.WriteLine($"Clan: {clanName}");
             Console.WriteLine("Culture  Keys  Translated");
             foreach (string culture in cultures)
             {
                 bool isSource = string.Equals(culture, sourceCulture, StringComparison.OrdinalIgnoreCase);
-                if (!File.Exists(Path.Combine(localizationRoot, culture, clanName + ".cliff")))
+                string documentPath = Path.Combine(localizationRoot, culture, clanName + ".cliff");
+                if (!File.Exists(documentPath))
                 {
                     Console.Error.WriteLine($"  {culture}: missing {clanName}.cliff");
                     failed = true;
                     continue;
                 }
 
-                catalog.SetLocale(culture);
-                int keys = 0;
-                int translated = 0;
-                foreach (CliffGroup group in source.Groups)
+                string satellitePath = Path.Combine(assemblyDirectory, culture, assemblyName + ".resources.dll");
+                if (!isSource && !File.Exists(satellitePath))
                 {
-                    CliffScope scope = catalog.Scope(source.Header.Namespace, clanName, group.Path);
-                    foreach (CliffEntry entry in group.Entries)
-                    {
-                        keys++;
-                        try
-                        {
-                            string value = scope.Render(entry.Id);
-                            if (string.IsNullOrEmpty(value))
-                            {
-                                Console.Error.WriteLine($"  {culture}: empty value for {entry.Id}");
-                                failed = true;
-                                continue;
-                            }
+                    Console.Error.WriteLine($"  {culture}: missing {assemblyName}.resources.dll");
+                    failed = true;
+                }
 
-                            if (!isSource && !string.Equals(value, entry.Source, StringComparison.Ordinal))
-                            {
-                                translated++;
-                            }
-                        }
-                        catch (CliffI18nException exception)
-                        {
-                            Console.Error.WriteLine($"  {culture}: missing {entry.Id}: {exception.Message}");
-                            failed = true;
-                        }
+                CultureInfo cultureInfo;
+                try
+                {
+                    cultureInfo = CultureInfo.GetCultureInfo(culture);
+                }
+                catch (CultureNotFoundException)
+                {
+                    Console.Error.WriteLine($"  Skipping non-culture directory: {culture}");
+                    failed = true;
+                    continue;
+                }
+
+                ResourceSet? resourceSet;
+                try
+                {
+                    resourceSet = manager.GetResourceSet(cultureInfo, true, isSource);
+                }
+                catch (Exception exception) when (
+                    exception is MissingManifestResourceException or InvalidOperationException)
+                {
+                    Console.Error.WriteLine($"  {culture}: {exception.Message}");
+                    failed = true;
+                    continue;
+                }
+
+                if (resourceSet is null)
+                {
+                    Console.Error.WriteLine($"  {culture}: missing resource set for {resourcePrefix}.{clanName}");
+                    failed = true;
+                    continue;
+                }
+
+                var values = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (DictionaryEntry entry in resourceSet)
+                {
+                    if (entry.Key is string key)
+                    {
+                        values[key] = entry.Value as string ?? string.Empty;
+                    }
+                }
+
+                foreach (string key in units.Keys)
+                {
+                    if (!values.ContainsKey(key))
+                    {
+                        Console.Error.WriteLine($"  {culture}: missing resource {key}");
+                        failed = true;
+                    }
+                }
+
+                foreach (string key in values.Keys)
+                {
+                    if (!units.ContainsKey(key))
+                    {
+                        Console.Error.WriteLine($"  {culture}: unexpected resource {key}");
+                        failed = true;
+                    }
+                }
+
+                int translated = 0;
+                foreach ((string key, CliffTranslationUnit unit) in units)
+                {
+                    if (!values.TryGetValue(key, out string? value))
+                    {
+                        continue;
+                    }
+
+                    string expected = isSource
+                        ? unit.Source
+                        : unit.Targets.TryGetValue(culture, out string? target) && !string.IsNullOrEmpty(target)
+                            ? target
+                            : unit.Source;
+                    if (!string.Equals(value, expected, StringComparison.Ordinal))
+                    {
+                        Console.Error.WriteLine($"  {culture}: stale or missing value for {key}");
+                        failed = true;
+                    }
+
+                    if (!isSource && !string.Equals(value, unit.Source, StringComparison.Ordinal))
+                    {
+                        translated++;
                     }
                 }
 
                 string translatedText = isSource ? "-" : translated.ToString(CultureInfo.InvariantCulture);
-                Console.WriteLine($"{culture,-8} {keys,4} {translatedText,10}");
+                Console.WriteLine($"{culture,-8} {units.Count,4} {translatedText,10}");
             }
 
             Console.WriteLine();
-        }
-
-        foreach (CliffI18nDiagnostic diagnostic in catalog.Diagnostics())
-        {
-            if (diagnostic.Severity == CliffSeverity.Error)
-            {
-                Console.Error.WriteLine($"runtime {diagnostic.Code}: {diagnostic.Message}");
-                failed = true;
-            }
         }
     }
 
@@ -329,12 +316,15 @@ internal static class Program
 
         public string LocalizationRoot { get; init; } = "loc";
 
+        public string? ResourcePrefix { get; init; }
+
         public string SourceCulture { get; init; } = "zh-CN";
 
         public static Options? Parse(string[] args)
         {
             string? assembly = null;
             string localization = "loc";
+            string? resourcePrefix = null;
             string sourceCulture = "zh-CN";
             for (int index = 0; index < args.Length; index++)
             {
@@ -349,6 +339,13 @@ internal static class Program
                         break;
                     case "--localization":
                         if (!TryRead(args, ref index, out localization))
+                        {
+                            return null;
+                        }
+
+                        break;
+                    case "--resource-prefix":
+                        if (!TryRead(args, ref index, out resourcePrefix))
                         {
                             return null;
                         }
@@ -376,7 +373,10 @@ internal static class Program
 
             return new Options
             {
-                AssemblyPath = assembly, LocalizationRoot = localization, SourceCulture = sourceCulture
+                AssemblyPath = assembly,
+                LocalizationRoot = localization,
+                ResourcePrefix = resourcePrefix,
+                SourceCulture = sourceCulture
             };
         }
 
@@ -397,7 +397,7 @@ internal static class Program
         {
             Console.Error.WriteLine(
                 "Usage: EfdModTemplate.VerifyLocalization --assembly <path> " +
-                "[--localization <dir>] [--source-culture <tag>]");
+                "[--localization <dir>] [--resource-prefix <prefix>] [--source-culture <tag>]");
         }
     }
 }
