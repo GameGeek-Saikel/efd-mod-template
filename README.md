@@ -10,121 +10,102 @@
   <a href="./README.en-US.md">English</a>
 </p>
 
-《逃离鸭科夫》的 Unity 模组骨架。游戏按目录、同名 DLL 和 `info.ini` 三者的对齐关系加载模组，
-这个模板把三者收敛成单一的 `ModId`，并在构建期校验。
+《逃离鸭科夫》的 Unity 模组骨架。游戏依靠目录、同名 DLL 与 `info.ini` 的对应关系加载模组；本模板把这些名字统一到 `ModId`，并在构建期校验。
 
-模板提供：
+## 模板提供
 
-- `ModBehaviour` 入口，以及带必选与可选依赖解析的 Harmony patch 宿主。
-- CLIFF → RESX 的本地化流水线，`zh-CN` 为源语言，另出 9 条译文卫星程序集。
-- 构建后自动部署到游戏 `Mods` 目录的 MSBuild 流程。
-
-程序集按 netstandard2.1 / x64 编译，与游戏的 Mono 运行时匹配。
-
-从 [`src/ModBehaviour.cs`](src/ModBehaviour.cs) 开始；本地化源在 [`src/i18n/Notices.cs`](src/i18n/Notices.cs)，
-构建期校验在 [`eng/VerifyLocalization/Program.cs`](eng/VerifyLocalization/Program.cs)。
-
----
+- **单一标识来源**：`ModId` 同时决定程序集名、部署目录名与 `info.ini` 的 `name`。入口命名空间与 `ModId` 不一致时，`VerifyModId` 在编译前报错。
+- **依赖解析与依赖提示界面**：处理必选与可选依赖。必选依赖未就绪时，模板停用自身，并显示沿用原版 Mods 页面样式的全屏提示，玩家可在其中启用已安装的依赖或打开缺失依赖的页面。详见[依赖系统与依赖提示界面](docs/zh-CN/dependencies.md)。
+- **Harmony 补丁宿主**：只在 `0Harmony` 已加载时应用 patch，并在模组停用时撤销本模组的 patch。
+- **CLIFF 本地化**：`zh-CN` 为源语言，附 9 种译文。`loc/**/*.cliff` 在构建时内嵌进主程序集，由 CliffFormat.I18n 在运行期解析，不生成 RESX 或卫星程序集。详见 [CLIFF 本地化](docs/zh-CN/localization.md)。
+- **构建、部署与校验**：构建时同步 CLIFF 文档、生成 `info.ini` 并部署到游戏 `Mods` 目录；Release 构建默认运行本地化校验。详见[构建、部署与校验](docs/zh-CN/build.md)。
 
 ## 环境要求
 
 | 项 | 要求 |
 |---|---|
-| .NET SDK | 11。版本由 `global.json` 钉住；低于 11 的 SDK 编译不了 `eng/` 下的校验工具 |
-| 游戏 | 已安装《逃离鸭科夫》。构建时读取 `<游戏根目录>/Duckov_Data/Managed` 下的托管程序集 |
-| HarmonyLib | 运行期依赖，提供 `0Harmony.dll`。玩家未安装时，本模板停用自身并给出提示 |
+| .NET SDK | `11.0.100` 或更高的 11.0.x，版本由 `global.json` 约束。校验工具的目标框架是 `net11.0`。 |
+| 游戏 | 已安装《逃离鸭科夫》。构建读取游戏目录下的托管程序集，Windows 与 Linux 位于 `Duckov_Data/Managed`，macOS 位于 `Duckov.app/Contents/Resources/Data/Managed`。 |
+| HarmonyLib | 运行期必选依赖，提供 `0Harmony.dll`（创意工坊 ID `3589088839`）。未安装或未启用时，模板显示依赖提示界面并跳过 patch。 |
 
 ## 快速开始
 
-构建前先指定游戏根目录，任选一种：
+1. **指定游戏根目录。** 任选一种方式：
 
-- 环境变量 `DUCKOV_PATH`。
-- 项目根目录的 `local.props`，不纳入版本控制：
+   - 在项目根目录创建 `local.props`（已被 `.gitignore` 忽略）：
 
-  ```xml
-  <Project>
-    <PropertyGroup>
-      <DuckovPath>E:\Steam\steamapps\common\Escape from Duckov</DuckovPath>
-    </PropertyGroup>
-  </Project>
-  ```
+     ```xml
+     <Project>
+       <PropertyGroup>
+         <DuckovPath>E:\Steam\steamapps\common\Escape from Duckov</DuckovPath>
+       </PropertyGroup>
+     </Project>
+     ```
 
-- 命令行：`dotnet build -p:DuckovPath="<游戏根目录>"`。
+   - 设置环境变量 `DUCKOV_PATH`。
+   - 构建时传入 `-p:DuckovPath="<游戏根目录>"`。
 
-然后构建：
+   解析优先级与各平台默认路径见[构建、部署与校验](docs/zh-CN/build.md)。
 
-```powershell
-dotnet build -c Debug
-```
+2. **构建并部署。**
 
-构建会把程序集、卫星程序集、`info.ini` 和 `preview.png` 复制到
-`<游戏根目录>/Duckov_Data/Mods/EfdModTemplate`，并清理残留的旧卫星程序集。
-`-p:DeployMod=false` 跳过部署。
+   ```powershell
+   dotnet build -c Debug
+   ```
 
-Release 构建默认执行本地化校验，`-p:VerifyLocalization=false` 关闭。
+   构建会先同步 `loc/` 下的 CLIFF 文档，再把模组程序集、三个 `CliffFormat` 程序集、`info.ini` 和 `preview.png` 复制到游戏的 `Mods/EfdModTemplate` 目录。首次构建还会还原 NuGet 包与 `cliff-format` 工具。
+
+3. **在游戏中启用模组。** 启动游戏，在主菜单打开模组菜单，启用 `EfdModTemplate` 与 `HarmonyLib`。日志中出现带 `[EfdModTemplate]` 前缀的加载信息即表示完成初始化。未安装或未启用 `HarmonyLib` 时，启用本模组后会先看到依赖提示界面。
+
+4. **运行 Release 校验。**
+
+   ```powershell
+   dotnet build -c Release
+   ```
+
+   Release 构建默认执行本地化校验，全部通过时输出 `Localization verification passed.`。加上 `-p:DeployMod=false` 可以只校验而不写入游戏目录。
+
+准备编写自己的模组时，先按[派生新模组](docs/zh-CN/deriving-a-mod.md)修改标识符，再从[架构总览](docs/zh-CN/architecture.md)了解各模块的职责。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [架构总览](docs/zh-CN/architecture.md) | 模块边界、运行时流程、游戏加载契约与扩展点 |
+| [依赖系统与依赖提示界面](docs/zh-CN/dependencies.md) | 依赖声明、状态判定、Steam 元数据与卡片交互 |
+| [CLIFF 本地化](docs/zh-CN/localization.md) | 源文声明、clan 注册、语言扩展与运行期加载 |
+| [构建、部署与校验](docs/zh-CN/build.md) | 路径解析、MSBuild 目标、输出文件、校验工具与排障 |
+| [派生新模组](docs/zh-CN/deriving-a-mod.md) | 改名清单、检查步骤与注意事项 |
+
+英文文档见 [docs/en-US/index.md](docs/en-US/index.md)。
 
 ## 目录结构
 
 | 路径 | 内容 |
 |---|---|
-| `src/` | 运行时源码 |
-| `src/i18n/Notices.cs` | `notices` clan 的 CLIFF 声明，模组自身提示语的唯一来源 |
-| `loc/<culture>/<clan>.cliff` | CLIFF 文档，由 `cliff-format sync` 维护 |
-| `eng/VerifyLocalization/` | 构建后校验中性资源与卫星程序集 |
-| `assets/` | 模组资产，构建时复制进 `Mods` 目录 |
+| `EfdModTemplate.csproj` | 构建、部署与校验的 MSBuild 配置 |
+| `src/ModBehaviour.cs` | 入口，编排本地化初始化、依赖解析、依赖提示与 patch |
+| `src/Dependencies/` | 依赖定义、解析、状态、Steam 元数据与依赖提示界面 |
+| `src/Localization/` | CLIFF clan、运行期目录加载与游戏语言映射 |
+| `src/Patching/` | Harmony patch 宿主 |
+| `src/ModDependency.cs`、`src/ModLocalization.cs` | 依赖与 clan 的注册入口 |
+| `loc/<culture>/<clan>.cliff` | 各语言本地化文档，构建时内嵌进程序集 |
+| `eng/VerifyLocalization/` | 构建后本地化校验工具 |
+| `assets/` | 预览图等模组资产，构建时复制进 `Mods` 目录 |
+| `docs/` | 架构文档与横幅资源 |
 
-## 游戏侧的加载规则
+## 故障排查
 
-下面三条来自游戏代码。任何一条不满足都不会编译报错，只会让模组在游戏内静默失败。
-
-| 规则 | 游戏侧出处 | 本模板的处理 |
-|---|---|---|
-| `info.ini` 的 `name` 等于 DLL 文件名 | `ModInfo.dllPath` 返回 `Path.Combine(path, name + ".dll")` | `AssemblyName` 与 `name` 同源于 `ModId` |
-| 入口类全名为 `<name>.ModBehaviour` | `ModManager.ActivateMod` 调用 `GetType(name + ".ModBehaviour")` | `VerifyModId` 在编译前拦截 |
-| 部署目录为 `Application.dataPath/Mods/<name>` | `ModManager.DefaultModFolderPath` | `ModDir` 由 `ModId` 派生 |
-
-`VerifyGameInstall` 在找不到游戏托管程序集时直接报错，替代一串 `CS0246`。
-
-## 派生新模组
-
-按顺序修改，改完构建一次，让 `cliff-format sync` 重写 `loc/`。
-
-1. `EfdModTemplate.csproj` 的 `ModId`。
-2. `src/ModBehaviour.cs` 的 `namespace`，必须等于新的 `ModId`。
-3. 其余 `namespace EfdModTemplate;`：`src/ModDependency.cs`、`src/ModLocalization.cs`、`src/i18n/Notices.cs`，
-   以及 `ModLocalization.cs` 的 `using EfdModTemplate.Localization;`。
-4. `src/ModDependency.cs` 的 `HarmonyId`，保持全局唯一。
-5. `src/i18n/Notices.cs` 中 `[CliffCatalog]` 的命名空间、`Title` 和 `Info`。
-6. `eng/VerifyLocalization` 的 `AssemblyName`、`RootNamespace`，以及 `Program.cs` 的命名空间和用法串。
-7. 工程文件、解决方案与 `.idea` 目录重命名。
-
-旧的 `Duckov_Data/Mods/<旧名字>` 不会自动删除。改 `name` 会重置该模组的排序和启用状态，
-因为启用列表与优先级都以 `name` 为键。
-
-## 本地化
-
-游戏原文语言是中文，因此 `zh-CN` 是源语言，`en-US` 与其余 8 种语言都是译文。
-
-`src/i18n/Notices.cs` 是 `notices` clan 的唯一来源，键、源文、type、emotion、context、max-width
-都写在这里。构建前 `SyncCliff` 目标运行 `cliff-format sync`，把它们写进 `loc/**/*.cliff`；
-译者只改 `target`、`status` 和 `reviewer`。
-
-`notices` clan 只放模组自身的加载信息、警告与通知，不放模组内容的字符串。物品名、武器描述这类内容
-按主题另建 clan：在 `src/i18n/` 下加一个 `[CliffCatalog]` 声明类，一个 clan 对应 `loc/` 下的一个
-`.cliff` 文件，键为 `<namespace>.<clan>.<group>.<id>`。
-
-新增语言时，在 `EfdModTemplate.csproj` 的 `_CliffTargetLanguage` 加标签，同时在
-`ModLocalization.Cultures` 加 `SystemLanguage` 映射。构建会为每个 clan 创建 `loc/<tag>/<clan>.cliff`。
-源语言不在这份列表里，它的文档是 `loc/<源语言>/<clan>.cliff`。
-
-Unity 的 Mono 不会按名称探测模组目录下的卫星程序集，`ModLocalization` 在切换语言前会按路径显式加载一次。
-派生时保留这段逻辑，否则只有中性资源和第一种切换到的语言会生效。
-
-CLIFF 是行式、上下文优先的本地化格式。语法与字段定义见 [cliff-format/cliff](https://github.com/cliff-format/cliff)。
+| 现象 | 处理 |
+|---|---|
+| 构建提示找不到游戏托管程序集 | 用 `local.props`、`DUCKOV_PATH` 或 `-p:DuckovPath="<路径>"` 指定正确的游戏根目录。 |
+| 修改 `ModId` 后游戏无法加载模组 | 入口类命名空间必须等于新的 `ModId`。按[派生新模组](docs/zh-CN/deriving-a-mod.md)逐项修改。 |
+| 启动后出现依赖提示界面 | 在界面中启用已安装的依赖，或安装 HarmonyLib 后重启游戏。见[依赖系统与依赖提示界面](docs/zh-CN/dependencies.md)。 |
+| 想确认本地化文件没有遗漏或过期 | 运行 `dotnet build -c Release`，查看校验工具的输出。见[构建、部署与校验](docs/zh-CN/build.md)。 |
 
 ## 许可证
 
 - 仓库主体（README、文档，以及 `src/`、`eng/`、`loc/`、`assets/`）：**MIT License**，见 [`LICENSE`](LICENSE)。
-- 游戏《逃离鸭科夫》及其托管程序集归其开发团队所有。本仓库既不包含也不分发游戏内容，构建时只引用本地安装。
+- 《逃离鸭科夫》及其托管程序集归其开发团队所有。本仓库既不包含也不分发游戏内容，构建时只引用本地安装。
 
 Copyright (c) 2026 Saikel-Orado-Liu aka GameGeek-Saikel

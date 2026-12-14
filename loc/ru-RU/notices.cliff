@@ -11,12 +11,121 @@ standard: "沿用游戏内的 UI 术语；标签保持简短直接。"
 context: "启动时关于模组依赖的提示。"
 type: sentence
 
-<missing-dependency>
-source: "缺少必选依赖：\n{0}\n请在创意工坊订阅并启用后重启游戏。"
-target: "Отсутствует обязательная зависимость:\n{0}\nПодпишитесь и включите её в Мастерской Steam, затем перезапустите игру."
+<window-title>
+source: "前置依赖"
+target: "Обязательные зависимости"
+type: sentence
+status: translated
+context: "依赖提示界面的标题。"
+max-width: 40
+reference: ["src/Localization/Notices.cs"]
+
+<summary>
+source: "缺少 {0} 个必选依赖，本模组已停用。"
+target: "Не хватает обязательных зависимостей: {0}. Мод отключён."
 type: sentence
 emotion: [serious, urgent]
 status: translated
-context: "必选依赖缺失时显示；{0} 是换行分隔的依赖显示名列表。"
+context: "必选依赖缺失时显示；{0} 是缺失数量。"
 max-width: 120
-reference: ["src/i18n/Notices.cs"]
+reference: ["src/Localization/Notices.cs"]
+
+<required-section>
+source: "必选依赖"
+target: "Обязательные зависимости"
+type: sentence
+status: translated
+context: "依赖提示界面中必选依赖分组的标题。"
+max-width: 30
+reference: ["src/Localization/Notices.cs"]
+
+<optional-section>
+source: "可选依赖"
+target: "Необязательные зависимости"
+type: sentence
+status: translated
+context: "依赖提示界面中可选依赖分组的标题。"
+max-width: 30
+reference: ["src/Localization/Notices.cs"]
+
+<optional-hint>
+source: "缺失时相关功能不可用或体验不完整，建议安装。"
+target: "Связанные функции недоступны или работают не полностью, пока эти зависимости отсутствуют. Рекомендуется установить их."
+type: sentence
+status: translated
+context: "可选依赖分组下方的说明。"
+max-width: 80
+reference: ["src/Localization/Notices.cs"]
+
+<status-loaded>
+source: "已启用"
+target: "Включён"
+type: sentence
+status: translated
+context: "依赖卡片右上角表示依赖已启用。"
+max-width: 20
+reference: ["src/Localization/Notices.cs"]
+
+<status-missing>
+source: "未安装"
+target: "Не установлено"
+type: sentence
+status: translated
+context: "依赖卡片右上角表示依赖未安装。"
+max-width: 20
+reference: ["src/Localization/Notices.cs"]
+
+<hint>
+source: "点击未启用的卡片直接启用；点击未安装的卡片打开创意工坊或模组网页；完成后重启游戏。"
+target: "Нажмите на отключённую зависимость, чтобы включить её, или на отсутствующую, чтобы открыть её страницу в Мастерской или на сайте мода; после этого перезапустите игру."
+type: sentence
+status: translated
+context: "依赖提示界面底部，说明点击卡片的行为以及需要重启。"
+max-width: 160
+reference: ["src/Localization/Notices.cs"]
+
+<close>
+source: "关闭"
+target: "Закрыть"
+type: sentence
+status: translated
+context: "依赖提示界面的关闭按钮。"
+max-width: 20
+reference: ["src/Localization/Notices.cs"]
+
+<no-description>
+source: "该模组没有提供描述。"
+target: "У этого мода нет описания."
+type: sentence
+status: translated
+context: "创意工坊条目没有可显示的描述时使用。"
+max-width: 60
+reference: ["src/Localization/Notices.cs"]
+
+<status-disabled>
+source: "未启用"
+target: "Отключён"
+type: sentence
+status: translated
+context: "依赖卡片右上角表示依赖已安装或已订阅但未启用。"
+max-width: 20
+reference: ["src/Localization/Notices.cs"]
+
+<ready-summary>
+source: "必选依赖已就绪，重启游戏后生效。"
+target: "Обязательные зависимости готовы. Перезапустите игру, чтобы применить изменения."
+type: sentence
+emotion: [serious]
+status: translated
+context: "必选依赖已全部启用、需要重启游戏时显示。"
+max-width: 120
+reference: ["src/Localization/Notices.cs"]
+
+<required-hint>
+source: "缺失时本模组无法加载，请先安装并启用。"
+target: "Мод не загрузится, пока эти зависимости отсутствуют. Сначала установите и включите их."
+type: sentence
+status: translated
+context: "必选依赖分组下方的说明。"
+max-width: 80
+reference: ["src/Localization/Notices.cs"]

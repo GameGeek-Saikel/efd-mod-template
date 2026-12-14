@@ -14,6 +14,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- 把 CLIFF 运行时库复制到输出目录，部署模组时一并复制到 Mods 目录。 -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- 让 .editorconfig 里的 IDE 规则在构建期生效，例如 IDE0011 强制控制流带大括号。 -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <DuckovPath Condition="'$(DuckovPath)' == '' And '$(DUCKOV_PATH)' != ''">$(DUCKOV_PATH)</DuckovPath>
@@ -97,6 +99,9 @@
     <Reference Include="$(ManagedDir)/SodaLocalization.dll">
       <Private>False</Private>
     </Reference>
+    <Reference Include="$(ManagedDir)/com.rlabrecque.*">
+      <Private>False</Private>
+    </Reference>
     <Reference Include="$(ManagedDir)/Unity*">
       <Private>False</Private>
     </Reference>
@@ -106,15 +111,15 @@
   <Target Name="DeployMod" AfterTargets="Build" Condition="'$(DeployMod)' != 'false'">
     <ItemGroup>
       <_ModFile Include="$(TargetPath);$(InfoIniPath)"/>
+      <!-- CLIFF 运行时依赖，随模组一起加载。 -->
+      <_ModFile Include="$(TargetDir)CliffFormat.dll;$(TargetDir)CliffFormat.I18n.dll;$(TargetDir)CliffFormat.Authoring.dll"/>
       <_ModFile Include="$(PreviewImage)" Condition="Exists('$(PreviewImage)')"/>
       <_ModFile Include="$(TargetDir)$(TargetName).pdb" Condition="'$(Configuration)' == 'Debug'"/>
-      <_ModSatellite Include="$(TargetDir)**/$(TargetName).resources.dll"/>
-      <!-- 语言集可能变化（例如切换源语言），残留的卫星程序集会遮蔽中性资源，先清掉。 -->
+      <!-- 清理旧版本 RESX 本地化部署遗留的卫星程序集。 -->
       <_StaleSatellite Include="$(ModDir)/*/$(TargetName).resources.dll"/>
     </ItemGroup>
     <Delete Files="@(_StaleSatellite)"/>
     <Copy SourceFiles="@(_ModFile)" DestinationFolder="$(ModDir)" SkipUnchangedFiles="true"/>
-    <Copy SourceFiles="@(_ModSatellite)" DestinationFolder="$(ModDir)/%(RecursiveDir)" SkipUnchangedFiles="true"/>
     <!-- Harmony 由 HarmonyLib 模组提供。删除旧版本部署时遗留的文件。 -->
     <Delete Files="$(ModDir)/0Harmony.dll;$(ModDir)/LICENSE-Harmony.txt"/>
     <!-- 非 Debug 配置不保留符号文件。 -->
@@ -123,34 +128,28 @@
   </Target>
 
   <!--
-      本地化：zh-CN 作为中性资源编译进主程序集，其他语言生成 <culture>/<AssemblyName>.resources.dll 卫星程序集。
-      RESX 与强类型访问器在构建期生成到 obj，不写入源码树。
+      本地化：loc/**/*.cliff 作为嵌入资源编译进主程序集，运行时由 CliffFormat.I18n 直接加载和渲染；
+      生成的 CliffKeys 提供编译期键常量，不写入源码树。
   -->
   <PropertyGroup>
-    <NeutralLanguage>zh-CN</NeutralLanguage>
-    <!-- 求值阶段尚未定义 IntermediateOutputPath，因此使用 BaseIntermediateOutputPath。 -->
-    <CliffResxOutputPath>$([System.IO.Path]::Combine('$(BaseIntermediateOutputPath)','$(Configuration)','CliffResources'))</CliffResxOutputPath>
-    <CliffResxLogicalNamePrefix>$(RootNamespace).Resources</CliffResxLogicalNamePrefix>
-    <CliffResxIncludeComments>false</CliffResxIncludeComments>
-    <CliffResxRemoveStale>true</CliffResxRemoveStale>
-
-    <!-- 生成 RESX 强类型访问器，避免在代码中手写资源键。 -->
-    <CliffI18nAccessorStyle>resources</CliffI18nAccessorStyle>
+    <!-- 生成强类型键常量，供 src/Localization/ 下的 clan 访问类引用。 -->
+    <CliffI18nAccessorStyle>keys</CliffI18nAccessorStyle>
     <CliffI18nNamespace>$(RootNamespace).Localization</CliffI18nNamespace>
-    <CliffI18nClassName>CliffResources</CliffI18nClassName>
-    <CliffI18nResourceBaseName>$(RootNamespace).Resources.{clan}</CliffI18nResourceBaseName>
+    <CliffI18nClassName>CliffKeys</CliffI18nClassName>
     <CliffI18nAccessibility>internal</CliffI18nAccessibility>
     <CliffI18nDefaultTranslationPath>loc/**/*.cliff</CliffI18nDefaultTranslationPath>
   </PropertyGroup>
 
-  <!-- 每个 clan 生成一个 RESX。基名取文件名，与 clan 同名。 -->
+  <!-- CLIFF 文档同时作为键生成器的输入和内嵌到程序集的本地化资源。 -->
   <ItemGroup>
-    <CliffResource Include="loc/**/*.cliff">
-      <BaseName>%(Filename)</BaseName>
-    </CliffResource>
+    <CliffTranslation Include="loc/**/*.cliff"/>
+    <_CliffResource Include="loc/**/*.cliff">
+      <LogicalName>$(RootNamespace).Cliff.$([System.String]::Copy('%(RecursiveDir)').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</LogicalName>
+    </_CliffResource>
+    <EmbeddedResource Include="@(_CliffResource)"/>
   </ItemGroup>
 
-  <!-- 编译期与构建期依赖。这些包不进入模组运行时。 -->
+  <!-- 运行期与构建期依赖：CliffFormat.I18n 与 CliffFormat.Authoring 随模组部署，其余包仅用于编译与构建。 -->
   <ItemGroup>
     <!-- Lib.Harmony 不提供 netstandard2.1 资产，因此显式引用 net472 程序集。 -->
     <PackageReference Include="Lib.Harmony" Version="2.4.1" GeneratePathProperty="true" ExcludeAssets="all"/>
@@ -159,26 +158,26 @@
       <Private>False</Private>
     </Reference>
 
-    <PackageReference Include="CliffFormat.Authoring" Version="$(CliffVersion)" PrivateAssets="all" IncludeAssets="compile"/>
-    <PackageReference Include="CliffFormat.MSBuild" Version="$(CliffVersion)" PrivateAssets="all" IncludeAssets="build"/>
+    <PackageReference Include="CliffFormat.Authoring" Version="$(CliffVersion)" PrivateAssets="all"/>
+    <PackageReference Include="CliffFormat.I18n" Version="$(CliffVersion)"/>
     <PackageReference Include="CliffFormat.I18n.Generators" Version="$(CliffVersion)" PrivateAssets="all" IncludeAssets="build;analyzers"/>
   </ItemGroup>
 
-  <!-- CLIFF 声明文件与校验工具不参与编译，仅作为 None 项在 IDE 中显示。 -->
+  <!-- 校验工具不参与主程序集编译，仅作为 None 项在 IDE 中显示。 -->
   <ItemGroup>
-    <Compile Remove="src/i18n/**/*.cs;eng/**/*.cs"/>
-    <None Include="src/i18n/**/*.cs;eng/VerifyLocalization/*.cs"/>
+    <Compile Remove="eng/**/*.cs"/>
+    <None Include="eng/VerifyLocalization/*.cs"/>
   </ItemGroup>
 
   <!--
-      生成 RESX 前同步 CLIFF 声明，并将 loc/ 下的 .cliff 文件展开为 CliffResource 项。
-      首次构建生成的新 clan 文件也因此进入 RESX。SkipCliffSync 只跳过工具调用。
+      构建前同步 CLIFF 声明，并刷新 loc/ 下的 .cliff 文件对应的嵌入资源与键生成器输入。
+      首次构建生成的新 clan 文件因此直接进入本次编译。SkipCliffSync 只跳过工具调用。
   -->
-  <Target Name="SyncCliff" BeforeTargets="CliffFormatGenerateResx" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="SyncCliff" BeforeTargets="AssignTargetPaths;CliffI18nAddAdditionalFiles" Condition="'$(DesignTimeBuild)' != 'true'">
     <!--
         同步的目标语言。新增语言时在这里加标签，构建会为每个 clan 创建 loc/<tag>/<clan>.cliff；
-        同时把标签加入 ModLocalization.Cultures，运行时才会映射到该语言。
-        源语言（NeutralLanguage）不在此列，它的文档是 loc/<源语言>/<clan>.cliff。
+        同时把标签加入 src/Localization/GameLanguage.cs 的语言映射，运行时才会映射到该语言。
+        源语言（zh-CN）不在此列，它的文档是 loc/<源语言>/<clan>.cliff。
         放在目标内而不是项目求值阶段：设计时构建不执行目标，IDE 不会把它们显示成不存在的文件。
     -->
     <ItemGroup>
@@ -187,25 +186,32 @@
     </ItemGroup>
     <Exec Command="dotnet tool restore" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(SkipCliffSync)' != 'true'"/>
     <Exec
-      Command="dotnet tool run cliff-format sync &quot;src/i18n&quot; --root &quot;loc&quot; @(_CliffTargetLanguage->'--target-language %(Identity)', ' ')"
+      Command="dotnet tool run cliff-format sync &quot;src/Localization&quot; --root &quot;loc&quot; @(_CliffTargetLanguage->'--target-language %(Identity)', ' ')"
       WorkingDirectory="$(MSBuildProjectDirectory)"
       Condition="'$(SkipCliffSync)' != 'true'"/>
     <ItemGroup>
-      <_CliffLoc Remove="@(_CliffLoc)"/>
-      <_CliffLoc Include="$(MSBuildProjectDirectory)/loc/**/*.cliff"/>
-      <CliffResource Remove="@(CliffResource)"/>
-      <CliffResource Include="@(_CliffLoc)" BaseName="%(_CliffLoc.Filename)"/>
+      <CliffTranslation Remove="@(CliffTranslation)"/>
+      <CliffTranslation Include="loc/**/*.cliff"/>
+      <EmbeddedResource Remove="@(_CliffResource)"/>
+      <_CliffResource Remove="@(_CliffResource)"/>
+      <_CliffResource Include="loc/**/*.cliff"/>
+    </ItemGroup>
+    <ItemGroup>
+      <_CliffResource Update="@(_CliffResource)">
+        <LogicalName>$(RootNamespace).Cliff.$([System.String]::Copy('%(RecursiveDir)').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</LogicalName>
+      </_CliffResource>
+      <EmbeddedResource Include="@(_CliffResource)"/>
     </ItemGroup>
   </Target>
 
-  <!-- 在构建后加载程序集，校验各语言的 RESX 与卫星程序集。 -->
+  <!-- 在构建后加载程序集，校验 CLIFF 翻译集与内嵌资源。 -->
   <PropertyGroup>
     <!-- Release 默认校验；Debug 迭代保持快，需要时用 -p:VerifyLocalization=true 打开。 -->
     <VerifyLocalization Condition="'$(VerifyLocalization)' == '' And '$(Configuration)' == 'Release'">true</VerifyLocalization>
   </PropertyGroup>
 
   <Target Name="VerifyLocalization" AfterTargets="Build" Condition="'$(VerifyLocalization)' == 'true'">
-    <Exec Command="dotnet run --project &quot;$(MSBuildProjectDirectory)/eng/VerifyLocalization/VerifyLocalization.csproj&quot; -c Release -- --assembly &quot;$(TargetPath)&quot; --localization &quot;$(MSBuildProjectDirectory)/loc&quot; --resource-prefix &quot;$(CliffResxLogicalNamePrefix)&quot; --source-culture &quot;$(NeutralLanguage)&quot;"/>
+    <Exec Command="dotnet run --project &quot;$(MSBuildProjectDirectory)/eng/VerifyLocalization/VerifyLocalization.csproj&quot; -c Release -- --assembly &quot;$(TargetPath)&quot; --localization &quot;$(MSBuildProjectDirectory)/loc&quot; --source-culture zh-CN"/>
   </Target>
 
 </Project>

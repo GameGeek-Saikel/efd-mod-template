@@ -12,18 +12,18 @@
   <rect width="1200" height="4" fill="url(#rule)"/>
 
   <text x="60" y="82" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="700" fill="#ececef" letter-spacing="0.5">《逃离鸭科夫》模组模板</text>
-  <text x="60" y="116" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#9a9aa6" letter-spacing="0.4">Harmony patch 宿主 · 依赖解析 · CLIFF → RESX 十语言 · 构建后自动部署</text>
+  <text x="60" y="116" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#9a9aa6" letter-spacing="0.4">Harmony patch 宿主 · 依赖解析 · CLIFF 运行时十语言 · 构建后自动部署</text>
   <text x="1140" y="82" text-anchor="end" font-family="'Cascadia Mono', Consolas, 'SFMono-Regular', 'JetBrains Mono', monospace" font-size="18" fill="#6d7280">v0.1.0</text>
 
   <rect x="60" y="172" width="228" height="64" rx="10" fill="#14151a" stroke="#2a2d36"/>
   <text x="80" y="196" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#f0b64a" letter-spacing="1">源文</text>
-  <text x="80" y="220" font-family="'Cascadia Mono', Consolas, 'SFMono-Regular', 'JetBrains Mono', monospace" font-size="15" fill="#d7dae1">src/i18n/Notices.cs</text>
+  <text x="80" y="220" font-family="'Cascadia Mono', Consolas, 'SFMono-Regular', 'JetBrains Mono', monospace" font-size="15" fill="#d7dae1">Localization/Notices</text>
   <rect x="344" y="172" width="228" height="64" rx="10" fill="#14151a" stroke="#2a2d36"/>
   <text x="364" y="196" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#8fd35a" letter-spacing="1">同步</text>
   <text x="364" y="220" font-family="'Cascadia Mono', Consolas, 'SFMono-Regular', 'JetBrains Mono', monospace" font-size="15" fill="#d7dae1">cliff-format sync</text>
   <rect x="628" y="172" width="228" height="64" rx="10" fill="#14151a" stroke="#2a2d36"/>
   <text x="648" y="196" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4cc9c9" letter-spacing="1">构建</text>
-  <text x="648" y="220" font-family="'Cascadia Mono', Consolas, 'SFMono-Regular', 'JetBrains Mono', monospace" font-size="15" fill="#d7dae1">RESX + 9 satellites</text>
+  <text x="648" y="220" font-family="'Cascadia Mono', Consolas, 'SFMono-Regular', 'JetBrains Mono', monospace" font-size="15" fill="#d7dae1">10 .cliff embedded</text>
   <rect x="912" y="172" width="228" height="64" rx="10" fill="#14151a" stroke="#2a2d36"/>
   <text x="932" y="196" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#5a8ff0" letter-spacing="1">部署</text>
   <text x="932" y="220" font-family="'Cascadia Mono', Consolas, 'SFMono-Regular', 'JetBrains Mono', monospace" font-size="15" fill="#d7dae1">Duckov_Data/Mods</text>
